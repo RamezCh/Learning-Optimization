@@ -1233,3 +1233,52 @@ Without the evidence gate, cooperation attempts cost −2.99% on the 12 most aff
 - **Reaction rule** (`analytics/review_v67/reaction_rule.py`): on days our price moved > 2%, does the rival land within 2% of our price (copy), move our way (direction), or land on its best reply? Each is compared with a placebo (our price on the same day of another season). It separates exact copiers, a partial copier, our own accounts, eight direction-followers and the rest. No bot plays the best reply.
 - **Simulated rivals** fitted to each match (`analytics/rival_bot.py`; v6.7 against them reproduces its logged revenue to a median of 2.1%). Against direction-followers a cooperative offer earns nothing (+0.04% v6.8; −0.10% with the reaction rule as the gate; +0.01% always cooperating), so the rule was not added to the algorithm.
 - **Situations** (`analytics/review_v67/situations.py`, EVALUATION.md section 12): 96–98% of the perfect-information DP against every rival type except our own accounts (78%; medium markets 54%).
+
+---
+
+## 26. v6.9: Selling Out and Copier Learning (`data/v6.8`)
+
+### 26.1 What the v6.8 tournament showed
+
+- Three files, 30 rich matches. v6.8 sold out in 70% of seasons, where the perfect-information DP sells out in 72%. So the sell-out rate is not the problem; v6.8 earned 95.0% of the perfect-information DP.
+- **But it ran out earlier:** 2.8 days sold out per season vs 1.5, and 7.5% of seasons sold out by day 90 vs 2.7%. This was concentrated where the rival sells out first (rival sold out in 50% of seasons). 9n9X3H: \$33–\$36 while the rival sold, where the optimum is \$46–\$52, so we sold out on days 80–90.
+- **Cause:** `RIVAL_SELLOUT_IN_DP = False`. The DP assumed the rival keeps selling. It was rejected in v6.6 because without a rival the demand model priced too high, before m was bounded at \$150 (v6.7).
+
+### 26.2 Changes
+
+| # | Change | Flag |
+| :---: | :--- | :--- |
+| 1 | The DP uses the share of seasons the rival is still selling on each day | `RIVAL_SELLOUT_IN_DP = True` |
+| 2 | Monopoly DP price no longer capped at the hand price | `MONOPOLY_DP_CAP = False` |
+| 3 | Against an exact copier (≥ 95% copies), one day a week (day % 7 == 3) in the first 15 copier seasons the price goes up \$8, so the demand model learns while the rival copies | `COPIER_DITHER = 8.0`, `COPIER_DITHER_SEASONS = 15`, `COPIER_DITHER_EXACT = 0.95` |
+| 4 | Dry-day discount capped at \$6 (from the parallel review of data/v6.7 days 3–4, [`REVIEW_v6.8.md`](REVIEW_v6.8.md)): in thin markets a 10-day dry streak is routine and the uncapped \$1/day cut trapped prices at \$18. Neutral in normal markets (+0.00% on data/v6.8, v6.7 and days 3–4). | `DRY_DAY_CUT_MAX = 6.0` |
+
+Tested and rejected for the copier problem:
+- an offset searched by season revenue (−2.51%; season revenue is too noisy),
+- dithering every 14 days (−0.12%),
+- dithering ±\$8 (−3.4% in self-play, because two copies of our algorithm look like copiers),
+- dithering ±\$5 (+0.69%, vs +2.08% for the adopted version).
+
+### 26.3 Results (v6.9 vs v6.8, test bed with the same buyers)
+
+| Check | Change | 95% interval | Better / worse |
+| :--- | :---: | :---: | :---: |
+| data/v6.7 days 3–4, 186 unseen matches | +0.49% | +0.22% to +0.83% | 18 / 8 |
+| data/v6.8, 100 seasons | +0.62% | +0.06% to +1.35% | 5 / 1 |
+| data/v6.7, 20 seasons | +0.95% | +0.37% to +1.60% | 27 / 14 |
+| data/v6.6 | +0.12% | −0.07% to +0.33% | 5 / 3 |
+| data/v6.5 | +0.73% | +0.09% to +1.62% | 13 / 6 |
+| data/v6.4, 208 unseen matches | +0.70% | +0.30% to +1.17% | 30 / 10 |
+| Copier matches, 100 seasons | +1.11% | +0.08% to +2.65% | 12 / 4 |
+| Imperfect copiers (lag 2, noise, partial) | +0.20% each | +0.04% to +0.40% | 5 / 0 |
+| Self-play, 9 markets | +0.30% | – | 2 / 0 |
+| Simulated classmate rivals | +1.57% | – | 10 / 0 |
+
+Also tested:
+- **Pure DP** (no market-size check, copier logic or cooperative offer): −4.18% on data/v6.7.
+- **Other demand models** (5 time blocks, demand classes, linear regression, gradient-boosted trees): none predicts unseen seasons better.
+- **R² ceiling:** the current model reaches 97% of the best possible daily R². Low R² comes from daily sales of 0–2 seats, not from a weak model.
+
+### 26.4 Files
+
+`duopoly.py` (v6.9), `analytics/experiments/duopoly_v68.py` (previous version), `tests/test_v69_sellout_dither.py` (6 tests), `tests/test_v69_dry_cut_cap.py` (10 tests from the parallel review; 80 in total), `REVIEW_v6.8.md`, `analytics/review_v68/` (evaluation script and result tables), `analytics/review_v67/demand_compare.py`, `analytics/review_v67/r2_ceiling.py`, `EVALUATION.md` (v6.9, Part A), `EVALUATION_v6.8.md` (archive), `imgs/v69_*.png`.

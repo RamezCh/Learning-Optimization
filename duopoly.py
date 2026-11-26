@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v6.8).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v6.9).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -120,6 +120,18 @@ Architectural Overview:
       rival undercuts 3 days; cooperative seasons must earn at least as much as best-reply seasons, else
       retried every 10th season. Self-play: +15.2% over v6.7 vs v6.7 (EVALUATION.md section 9); test bed with
       logged (non-reacting) rivals: no measurable cost (EVALUATION.md section 8).
+12. Selling out and copiers (v6.9, from the data/v6.8 tournament):
+   a. The DP knows the rival may sell out (RIVAL_SELLOUT_IN_DP): in rich markets the rival sold out in 50% of
+      seasons; a DP that assumed it keeps selling priced too low early ($33-36 where the optimum is $46-52 in
+      9n9X3H) and ran out of seats for the profitable monopoly days. Rejected in v6.6 (-0.49 points) before the
+      m <= $150 bound; now +0.20% to +0.74% on data/v6.5-v6.8 together with (b).
+   b. Monopoly DP price no longer capped at the hand price (MONOPOLY_DP_CAP = False); the cap was a guard
+      against unbounded m (v6.7), which the bound now prevents.
+   c. Copier dithering (COPIER_DITHER): one day a week during the first 15 copier seasons the price goes up $8, so
+      the demand model can learn while the rival copies; only against exact copiers (>= 95% copies), since two
+      copies of this algorithm also look like copiers and +-$8 probes cost -3.4% in self-play (3AbmmC).
+   d. Dry-day discount capped at $6 (DRY_DAY_CUT_MAX; from the parallel review of data/v6.7 days 3-4,
+      REVIEW_v6.8.md): in thin markets a 10-day dry streak is routine and the uncapped cut trapped prices at $18.
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -173,6 +185,7 @@ LOGIT_M_MAX: float = 150.0             # v6.7: bound on the willingness-to-pay m
 # sales at lower prices then teach the model where the buyers are.
 DRY_DAYS_ALLOWED: int = 7
 DRY_DAY_CUT: float = 1.0
+DRY_DAY_CUT_MAX: float = 6.0             # v6.9: the dry-day discount stops at $6 (thin markets: dry streaks are routine)
 
 # Identified demand-slope guards (see _solve_closed_form_optimal_price)
 MAX_OWN_SLOPE_B: float = -0.006   # own-price slope B must be at most this (demand falls with price)
@@ -399,6 +412,8 @@ def _handle_season_transition(
         state["last_closed_season"] = state.get("last_season_seen")
 
     _close_coop_season(state)
+    if _rival_is_copier(state):
+        state["copier_seasons"] = state.get("copier_seasons", 0) + 1     # v6.9: seasons played against a copier
     state["last_season_seen"] = new_season
     state["rival_recent_prices"] = []
     state["low_demand_llr"] = 0.0
@@ -1071,7 +1086,16 @@ def _calculate_revenue_max_price(period: int, rival_price: float, state: Dict[st
     grid = np.arange(UNCONSTRAINED_FLOOR, MAX_PRICE + 0.01, 0.5)
     if _rival_is_copier(state):
         if COPIER_DP and state.get("logit_fitted", False) and np.exp(state["logit_theta"][1]) <= COPIER_DP_MAX_M:
-            return float(np.clip(_dp_copier_price(period, state), COPIER_PRICE_RANGE[0], COPIER_PRICE_MAX))
+            # v6.9: against a copier both prices are always equal and the held price never moves, so the demand model
+            # stops learning and the DP price can stay far off (3Cn7kh: $43 held, true optimum ~$67). One day a week
+            # during the first 15 copier seasons the price goes up $8; the model sees variation and learns. Only against
+            # an exact copier: two copies of this algorithm also look like copiers, and probes disturb them.
+            offset = 0.0
+            exact = float(np.mean(state.get("copy_checks", [0]))) >= COPIER_DITHER_EXACT
+            if (COPIER_DITHER and exact and state.get("copier_seasons", 0) < COPIER_DITHER_SEASONS and period % 7 == 3
+                    and period < TOTAL_SELLING_PERIODS - 5):
+                offset += COPIER_DITHER
+            return float(np.clip(_dp_copier_price(period, state) + offset, COPIER_PRICE_RANGE[0], COPIER_PRICE_MAX))
         hold = state.get("copier_hold")
         if hold is None:
             # First season against a copier: start from the choice model's best common price.
@@ -1097,7 +1121,9 @@ def _calculate_revenue_max_price(period: int, rival_price: float, state: Dict[st
                               method="bounded", options={"xatol": 0.02})
         if np.isfinite(res.x):
             price = round(float(res.x), 1)
-    dry_cut = DRY_DAY_CUT * max(0, state.get("dry_days", 0) - DRY_DAYS_ALLOWED)
+    # v6.9 (parallel review, REVIEW_v6.8.md): cap the dry-day discount at $6. In thin markets (~0.3 buyers/day) a
+    # 10-day dry streak is routine; an uncapped $1/day cut trapped the price at the $18 floor.
+    dry_cut = min(DRY_DAY_CUT_MAX, DRY_DAY_CUT * max(0, state.get("dry_days", 0) - DRY_DAYS_ALLOWED))
     return max(UNCONSTRAINED_FLOOR, price - dry_cut)
 
 
@@ -1230,7 +1256,7 @@ DP_BAND = False            # True: clip the DP price to [rival - undercut, rival
 DP_SKIP_GUARDS = True      # True: skip guards 1-2 when the DP price is active
 DP_SKIP_CLEARANCE = True   # True: skip the late-season clearance when the DP price is active
 DP_MONOPOLY = True         # v6.7: DP price (no rival) when the rival is sold out ...
-MONOPOLY_DP_CAP = True     # ... capped at the hand-made monopoly price (v6.5 tested it uncapped: rejected)
+MONOPOLY_DP_CAP = False     # ... capped at the hand-made monopoly price (v6.5 tested it uncapped: rejected)
 
 
 def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=None):
@@ -1395,7 +1421,7 @@ RIVAL_MIN_SEASONS = 2          # seasons needed before the forecast replaces the
 RIVAL_REACT_SEASONS = 3        # seasons used to fit the one-day-ahead reaction model
 RIVAL_REACT_MAX_RATIO = 0.7    # reaction model is used only if its error is <= 70% of "yesterday's price"
 RIVAL_PATH_IN_DP = True        # DP uses the forecast rival path instead of one held price
-RIVAL_SELLOUT_IN_DP = False    # DP also uses the share of seasons the rival was still selling
+RIVAL_SELLOUT_IN_DP = True    # DP also uses the share of seasons the rival was still selling
 RIVAL_PATH_IN_SIZING = True    # market sizing uses the forecast path
 RIVAL_REACTION_TODAY = True    # today's rival price from the reaction model (else yesterday's)
 NLP_PRICE = True               # today's price from a scalar solver on today's forecast
@@ -1408,6 +1434,9 @@ RIVAL_ERR_WINDOW = 60          # forecast errors kept (days)
 RIVAL_ERR_MIN = 20             # errors needed before they are used
 COPIER_UNLATCH = True          # v6.8: on days we held our price, a rival price != our price counts against "copier"
 COPIER_PRICE_MAX = 80.0        # v6.8: copier DP may price up to $80 (v6.7: $60)
+COPIER_DITHER = 8.0            # v6.9: one day a week the copier price goes up $8 so the demand model sees variation ...
+COPIER_DITHER_SEASONS = 15     # ... during the first 15 seasons against a copier (then the model has learned)
+COPIER_DITHER_EXACT = 0.95     # ... only against an exact copier (>= 95% of checks are copies; our own algorithm is not)
 LEADER_PRICING = False         # v6.8, NOT adopted: price as the leader on a following rival's reaction
 LEADER_MIN_BETA = 0.5          # ... steady-state slope of the rival's price on ours needed to count as a follower
 COOP_PRICING = True            # v6.8: when capacity is slack, offer the price that is best if the rival matches us

@@ -37,12 +37,15 @@ def test_monopoly_dp_can_lower_the_hand_price():
     assert price == dp
 
 
-def test_monopoly_dp_never_raises_the_hand_price():
-    # m = $447: once the rival is gone the model thinks buyers barely react to price -> DP says ~$100
+def test_monopoly_price_is_the_dp_price():
+    # v6.7 capped the monopoly DP at the hand price (a guard against m = $447 fits). Since the m <= $150 bound the
+    # cap only held prices too low in rich markets; v6.9 removes it (MONOPOLY_DP_CAP = False).
+    assert duopoly.MONOPOLY_DP_CAP is False
     state = _monopoly_state(IMPLAUSIBLE)
     seats, burn = 30, 30 / 41.0
-    assert duopoly._dp_monopoly_price(60, seats, state) > 90.0
-    assert abs(duopoly._calculate_monopoly_price(burn, seats, state) - _hand_price(burn, state)) < 1e-9
+    dp = duopoly._dp_monopoly_price(60, seats, state)
+    assert abs(duopoly._calculate_monopoly_price(burn, seats, state) - dp) < 1e-9
+    assert duopoly.UNCONSTRAINED_FLOOR <= dp <= duopoly.MAX_PRICE
 
 
 def test_copier_search_uses_whole_season_revenue():

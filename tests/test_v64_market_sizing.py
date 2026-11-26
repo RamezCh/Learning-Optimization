@@ -6,6 +6,7 @@ import sys
 import time
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import duopoly  # noqa: E402
@@ -69,9 +70,14 @@ def test_copier_is_detected_and_held():
     # v6.4-v6.6: one held price for most of the last season. v6.7: once the choice model is fitted the
     # copier price comes from the DP (rival price = ours), which moves slowly with day and seats left;
     # still no season-end clearance against a copier.
-    last = np.array(own[30:])
-    assert np.mean(np.abs(np.diff(last)) <= 1.5) > 0.95
-    assert last.min() >= duopoly.COPIER_PRICE_RANGE[0] and last.max() <= duopoly.COPIER_PRICE_RANGE[1]
+    # v6.9: one day a week (day % 7 == 3) the price goes up $8 during the first 15 seasons against an exact copier
+    # (so the demand model keeps learning); on the other days it is still held.
+    days = np.arange(1, len(own) + 1)
+    held = np.array([own[i] for i in range(30, len(own)) if days[i] % 7 != 3])
+    assert np.mean(np.abs(np.diff(held)) <= 1.5) > 0.95
+    dither = [abs(own[i] - own[i - 1]) for i in range(30, len(own) - 6) if days[i] % 7 == 3]
+    assert dither and np.median(dither) == pytest.approx(duopoly.COPIER_DITHER, abs=1.0)
+    assert min(own[30:]) >= duopoly.COPIER_PRICE_RANGE[0] and max(own[30:]) <= duopoly.COPIER_PRICE_MAX
 
 
 def test_flat_rival_is_not_a_copier():
