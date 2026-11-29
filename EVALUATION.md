@@ -1,12 +1,128 @@
-# Evaluation of the current algorithm (`duopoly.py` v6.9)
+# Evaluation of the current algorithm (`duopoly.py` v7.0)
 
-> **This file always describes the current `duopoly.py`.** Part A covers v6.9: what the latest tournament (`data/v6.8`: 3 files, 30 matches × 100 seasons, all played by v6.8) showed, what changed, and how v6.9 compares with v6.8 in every check. Part B keeps the v6.8 evaluation on `data/v6.7` (210 matches). Its findings still hold, and its section numbers are used for the method (oracle, test bed, self-play, ablation, situations, reaction rule).
+> **This file always describes the current `duopoly.py`.** Part A covers v7.0: what the latest tournament (`data/v6.9`: 3 files, 60 matches × 100 seasons, all played by v6.9) showed, what changed, and how v7.0 compares with v6.9 in every check. Part B keeps the v6.9 evaluation on `data/v6.8`, and Part C the v6.8 evaluation on `data/v6.7` (210 matches). Their findings still hold. Part C's section numbers are used for the method (oracle, test bed, self-play, ablation, situations, reaction rule).
 >
-> Archives: [`EVALUATION_v6.8.md`](EVALUATION_v6.8.md), [`EVALUATION_v6.7.md`](EVALUATION_v6.7.md). History: [`ALGORITHM_CHANGES.md`](ALGORITHM_CHANGES.md) §26. Scripts and result tables: `analytics/review_v68/`.
+> Archives: [`EVALUATION_v6.9.md`](EVALUATION_v6.9.md), [`EVALUATION_v6.8.md`](EVALUATION_v6.8.md), [`EVALUATION_v6.7.md`](EVALUATION_v6.7.md). History: [`ALGORITHM_CHANGES.md`](ALGORITHM_CHANGES.md) §27. Scripts and result tables: `analytics/review_v69/`.
 
-# Part A — v6.9
+# Part A — v7.0
 
 ## A1. Summary
+
+| Question | Answer |
+| :--- | :--- |
+| How did v6.9 do? | It earned **96.6%** of the perfect-information DP and 102% of the fair DP over 60 matches × 100 seasons. It sold out in 31% of seasons, left 33 seats unsold per season, and was out of seats on only 0.77% of season-days. Selling out too early is solved. |
+| Where is the rest? | It is concentrated: the 10 weakest matches hold 67% of the gap to the perfect-information DP. Two patterns stand out. **(1) Hand rules overrode the DP:** the \$58 hold against an \$18 dumper and the \$25 clamp held prices the DP had not chosen, for whole seasons. **(2) Dead markets at our \$18 floor:** in data/v6.7–v6.9, 32 of 300 match-files sold fewer than 3 seats a season at \$18 while the rival sold at \$0.50–\$15. Unsold seats are worth \$0, and the game has no minimum price; the \$18 floor is ours. |
+| What changed in v7.0? | (a) The \$58 dumper hold applies only before the demand model is fitted, and the \$25 clamp no longer lifts the DP's price. (b) In markets whose fitted willingness to pay is below \$25, the floor is \$5 instead of \$18, unless the rival follows our price down. (c) The DP estimates the **rival's remaining seats** from the choice model, calibrated on the rival's past sell-out days, and uses that instead of the historical sell-out share. |
+| Result | Better than v6.9 in every test-bed check except copier matches (flat): **+1.46%** on data/v6.9 (100 seasons; **+0.74%** without the 10 near-dead markets), +0.45% on data/v6.8, **+0.92%** on data/v6.7 days 3–4, **+1.05%** on data/v6.7, +0.83% on v6.6, +0.58% on v6.5, **+1.08%** on 206 unseen v6.4 matches, +0.8% against imperfect copiers. Self-play: **+2.1%** (interval includes 0). Head to head with v6.9: even. Simulated classmate rivals **+0.66%**; simulated rivals in low-price markets +23% (test-bed caveat applies). |
+| Speed | 2.0 ms per call on average, 16 ms p99, at most 0.038 s (limits 0.2 s / 5 s). |
+| Tested and not adopted | A segment demand model with hard caps at \$50/\$85/\$150 (worse in 93 of 152 matches), a random-forest rival forecast (small gain at 7–20 days ahead, none for tomorrow), a learned demand prior across matches, an earlier first fit, a daily DP rebuild, a \$10 floor, and a \$20 threshold for the low floor (A4). |
+| Main caveat | The test bed uses the fitted choice model, whose demand falls off smoothly with price. Real buyers have hard willingness-to-pay caps. In near-dead markets the test bed is unreliable (N8Masp: test bed \$20,080 for v6.9, real \$1,458), so the low-floor gains there are not trusted; we quote the result without them. |
+
+## A2. What data/v6.9 showed
+
+![](imgs/v70_by_market.png)
+
+| data/v6.9, 60 matches × 100 seasons | v6.9 (logs) |
+| :--- | :---: |
+| Revenue / perfect-information DP | 96.6% |
+| Revenue / fair DP (rival on its typical path) | 102% |
+| Fair DP / perfect-information DP | 94.7% |
+| Seasons sold out | 31% |
+| Unsold seats per season | 33 |
+| Season-days out of seats | 0.77% |
+| Oracle with a \$1 floor instead of \$18 | +2.2% over the \$18 oracle |
+| Share of the gap in the 10 weakest matches | 67% |
+| Season 1 (learning) | 7% of the gap, at 78% efficiency |
+
+Three findings followed from looking at the weakest matches day by day (`analytics/review_v69/sellout.py`, `analytics/oracle.py`):
+
+- **Hand rules overrode the DP.** Against a rival at \$18–\$19.50 the \$58 hold kept running after the demand model was fitted, in markets where nobody pays \$58. In hZbibw the DP chose prices below \$25 and the clamp lifted them to \$25. Both rules are older than the DP (added in v6.5) and were never switched off for it.
+- **Dead markets.** 32 of 300 match-files in data/v6.7–v6.9 sold fewer than 3 seats a season at our \$18 floor while the rival sold at \$0.50–\$15. The oracle with a \$1 floor earns 2.2% more, almost all in these markets.
+- **The rival's sell-out.** v6.9 used the share of past seasons in which the rival was still selling on each day. That is the same for every season. In a season where we price high the rival sells out sooner, and in one where we price low later. The DP should know this.
+
+## A3. The three changes
+
+**a. The DP decides.** The \$58 dumper hold now applies only before the first fit of the demand model (season 1, before day 50). After that the DP prices against a dumper like against any rival. The \$25 clamp no longer lifts the DP's price; the DP already searches \$18–\$100.
+
+**b. Low floor.** If the fitted willingness to pay $m$ is below \$25 (`LOW_FLOOR_M`), the DP, the daily price search and the dry-day discount go down to \$5 (`LOW_FLOOR`) instead of \$18. Before the first fit the floor stays \$18. It also stays \$18 against a rival whose reaction model says it follows our price (the test of the v6.8 cooperative offer, `LOW_FLOOR_NO_FOLLOWER`). Simulated rivals that follow showed why: in 46KznR v7.0 went to \$7, the rival followed from \$16 to \$2–\$4, and our revenue fell 63% vs v6.9. With the follower rule the loss there is 15%, and the total over 41 low-price simulated rivals rises from +22.6% to +23.4%. Against logged rivals the rule changes nothing (identical revenue on data/v6.9 and data/v6.7).
+
+| Floor / threshold (20 seasons) | data/v6.9 | data/v6.7 (sample) | Worst match |
+| :--- | :---: | :---: | :---: |
+| **\$5 / \$25 (adopted)** | **+1.40%** | **+0.95%** | −9.5% (n54gfL) |
+| \$10 / \$25 | +1.30% | +0.90% | −9.5% |
+| \$5 / \$20 | +1.30% | +0.64% | −6.8% (v6.7) |
+
+The \$20 threshold removes the n54gfL loss but costs 0.3 points on data/v6.7. n54gfL's fitted $m$ is just under \$25: the low floor applies, and there the lower prices do not pay (−4.9% over 100 seasons).
+
+**c. The rival's remaining seats.** Every day the rival's expected sales come from our choice model with the roles swapped:
+$$\lambda^{\text{rival}}_d = n e^{k\tau_d} \frac{e^{b(m-r_d)}}{1 + e^{b(m-p_d)} + e^{b(m-r_d)}}.$$
+The sum so far is compared with the rival's real sell-out days in past seasons: if the rival sold out on day $d$, its 80 seats divided by our expected sum up to $d$ is a calibration ratio $\rho$ (median of the last 10, clipped to [0.3, 3]; capped by the seasons in which it did not sell out). Then
+$$P(\text{rival still selling on day } d) = \frac{F_{\text{Pois}}(79;\ \text{past} + \rho \cdot \text{expected sales until } d)}{F_{\text{Pois}}(79;\ \text{past})}.$$
+It uses the forecast rival path and our own current price, so a high price of ours makes the rival sell out sooner in the DP. It replaces the historical share once the rival has sold out in 2 seasons.
+
+**What each part adds** (test bed, 20 seasons, vs v6.9):
+
+| Step | data/v6.9 | data/v6.8 | data/v6.7 (sample) | Self-play |
+| :--- | :---: | :---: | :---: | :---: |
+| Dumper hold only before the fit | +0.08% | +0.07% | +0.04% | – |
+| … plus no \$25 clamp for the DP | +0.31% | +0.24% | +0.14% | – |
+| … plus \$5 floor | +1.31% | +0.20% | +0.96% | – |
+| … plus rival's remaining seats (= v7.0) | **+1.40%** | **+0.35%** | **+0.95%** | **+1.1%** over the step before |
+
+The rival-seat estimate adds little in the test bed, because there the rival's prices are replayed from the logs and do not move with ours. In a stable market such as 9n9X3H the rival sells out on about the same day every season, and the historical share is already as sharp. It pays off where the rival's sell-out depends on our price, which only self-play can show.
+
+## A4. Tested and not adopted
+
+| Idea | Result | Why not |
+| :--- | :--- | :--- |
+| Demand model with three customer segments and hard caps at \$50 / \$85 / \$150 (the game's segment structure) | Worse than the choice model on unseen seasons in 93 of 152 matches (`segment_model.py`) | Too many parameters for 0–2 sales a day; the smooth choice model fits better. |
+| Random-forest rival forecast (lags, our price, day, season) | Error tomorrow \$2.17 vs current \$1.99; 7 days ahead \$2.76 vs \$3.02; 20 days \$3.41 vs \$3.88 (`rival_forecast.py`) | Small gain far ahead, worse tomorrow (where the price is set). Deferred. |
+| Learned demand prior across matches | +0.19% vs +0.31% without (data/v6.9); one match −94.8% | A wrong prior traps the first fit. |
+| First fit earlier in season 1 | +0.24% vs +0.31% | Too little data. |
+| DP rebuilt every day (instead of every 10) | +0.25% vs +0.31% | No gain, more time. |
+
+## A5. v7.0 vs v6.9: all checks
+
+![](imgs/v70_results.png)
+
+| Check | v7.0 vs v6.9 | 95% interval | Better / worse (±0.5%) | Worst / best match |
+| :--- | :---: | :---: | :---: | :---: |
+| data/v6.9, 100 seasons (60 matches) | **+1.46%** | +0.58% to +2.93% | 21 / 1 | -4.9% / +435.9% |
+| data/v6.8, 100 seasons (30 matches) | +0.45% | -0.02% to +1.11% | 6 / 2 | -1.7% / +8.9% |
+| data/v6.7 days 3-4, 20 seasons (181 matches) | **+0.92%** | +0.44% to +1.54% | 40 / 9 | -15.1% / +492.4% |
+| data/v6.7, 20 seasons (206 matches) | **+1.05%** | +0.64% to +1.60% | 50 / 9 | -4.1% / +176.3% |
+| data/v6.6, 20 seasons (59 matches) | **+0.83%** | +0.17% to +1.78% | 11 / 2 | -2.8% / +46.3% |
+| data/v6.5, 20 seasons (89 matches) | **+0.58%** | +0.27% to +1.00% | 21 / 4 | -9.1% / +119.6% |
+| data/v6.4 unseen, 10 seasons (206 matches) | **+1.08%** | +0.69% to +1.54% | 61 / 10 | -5.2% / +109.5% |
+| copier matches, 100 seasons (37 matches) | -0.02% | -0.07% to +0.00% | 0 / 1 | -3.9% / +0.0% |
+| lag-2 copiers (59 matches) | **+0.80%** | +0.14% to +1.76% | 11 / 3 | -2.8% / +46.3% |
+| noisy copiers (59 matches) | **+0.81%** | +0.15% to +1.77% | 11 / 3 | -2.8% / +46.3% |
+| partial copiers (59 matches) | **+0.83%** | +0.16% to +1.78% | 11 / 2 | -2.8% / +46.3% |
+| self-play, v7.0 vs itself compared with v6.9 vs itself (9 markets) | +2.07% | -0.97% to +9.25% | 3 / 2 | -4.0% / +51.4% |
+| self-play, v7.0 against v6.9 head to head (9 markets) | +0.11% | -0.82% to +1.39% | 2 / 4 | -2.9% / +6.6% |
+| simulated classmate rivals (42 rivals) | **+0.66%** | +0.26% to +1.23% | 12 / 2 | -0.5% / +13.0% |
+| simulated rivals, low-price markets (41 rivals) | **+23.29%** | +16.61% to +36.27% | 34 / 3 | -14.5% / +236.9% |
+| Unit tests | all pass, 8 new (`tests/test_v70_floor_inventory.py`) | – | – | – |
+| Time per call | 2.0 ms mean, 16 ms p99, 0.038 s max | – | – | – |
+
+- **Near-dead markets.** On data/v6.9, 10 matches earned less than \$100 a season in the logs. There v7.0's test-bed revenue is up to 60 times v6.9's (44mqe7: \$7,409 vs \$126 over 100 seasons). These numbers are not trusted (see A1 caveat). Without them: **+0.74%** (50 matches), +0.53% in the 38 largest.
+- **Losing matches.** n54gfL (−4.9%, low floor, A3b); DeftDalmatian QJUrrM and ProficientCivet 79jmya (−0.4% each). On data/v6.7 days 3–4 one match loses 15% over 20 seasons.
+- **Copier matches** are flat (−0.02%): the changes do not act while the copier logic holds the price.
+- **Simulated rivals** (`analytics/review_v67/bot_eval.py`, rivals fitted to logged classmates, 30 seasons, 2 seeds): +0.66% against 42 classmate rivals (worst −0.6%). In 41 low-price markets +23.3%, worst −14.5% (46KznR, a rival that follows us down; −63.5% before the follower rule, A3b). These markets are simulated with the smooth choice model, so the same caveat as for near-dead markets applies.
+- **Self-play** (9 markets where our accounts met, seasons 6–30, 2 seeds): +2.07%, mostly 4RLfco (+51%); 3AbmmC −4.0% and 4FFenv −3.0%. The interval (−1.0% to +9.3%) includes zero. Head to head v7.0 earns about the same as v6.9 (+0.1%).
+
+## A6. What to expect in the next tournament
+
+- **Markets where buyers will not pay \$18 and the rival dumps:** v7.0 now sells, at \$5–\$15. The test bed cannot say how much this earns, because real buyers have hard caps; it should be small in dollars (these markets are worth under \$100 a season) but no longer zero.
+- **Dumpers in normal markets:** the DP's price instead of \$58.
+- **Rich markets where the rival sells out:** the DP now expects the rival to sell out sooner when we price high, so it saves seats more precisely. Sell-out rate up a few points (test bed: 33% → 37% on data/v6.9), out of seats on few days.
+- **Everything else:** unchanged.
+
+---
+
+# Part B — v6.9 (previous release, evaluation on data/v6.8)
+
+## B1. Summary
 
 | Question | Answer |
 | :--- | :--- |
@@ -16,9 +132,9 @@
 | What changed in v6.9? | (1) The DP uses the share of seasons the rival still sells on each day. (2) The monopoly price is no longer capped at the old hand price. (3) Against an **exact** copier, one day a week in the first 15 copier seasons the price goes up \$8, so the demand model can learn. (4) The dry-day discount stops at \$6 (from the parallel review of data/v6.7 days 3–4, [`REVIEW_v6.8.md`](REVIEW_v6.8.md)): a protective guard for thin markets. |
 | Result | Better than v6.8 in every check: **+0.49%** (data/v6.7 days 3–4, 186 matches no version was tuned on), **+0.62%** (data/v6.8, 100 seasons), **+0.95%** (data/v6.7), +0.12% (v6.6), +0.73% (v6.5), **+0.70%** (208 unseen v6.4 matches), +1.11% (copier matches, 100 seasons), +0.20% against imperfect copiers, +0.30% in self-play, +1.6% against simulated classmate rivals. Seven of the ten test-bed intervals exclude zero; the v6.6 data is flat. |
 | Speed | 2.3 ms per call on average, at most 0.03 s (v6.8: same). |
-| Tested and not adopted | Removing the rules (pure DP): −4.2% on data/v6.7. A demand model with 5 blocks of 20 days, demand classes, linear regression or gradient-boosted trees: none predicts better than the current model (A4). Copier exploration by a season-revenue search, or dithering ±\$5 / ±\$8: worse than upward-only dithering (A3). |
+| Tested and not adopted | Removing the rules (pure DP): −4.2% on data/v6.7. A demand model with 5 blocks of 20 days, demand classes, linear regression or gradient-boosted trees: none predicts better than the current model (B4). Copier exploration by a season-revenue search, or dithering ±\$5 / ±\$8: worse than upward-only dithering (B3). |
 
-## A2. Selling out on data/v6.8
+## B2. Selling out on data/v6.8
 
 ![](imgs/v69_sellout_v68data.png)
 
@@ -42,9 +158,9 @@
 | … plus no monopoly cap (adopted) | +0.60% | +0.30% | +0.20% | +0.74% |
 | Monopoly cap removed only | +0.20% (20 s.) | – | – | – |
 
-## A3. Copier dithering
+## B3. Copier dithering
 
-The ablation (Part B, section 15) showed that copier logic sometimes stops the demand model from learning. Against a copier both prices are always equal and the held price never moves, so the model never sees new information. In 3Cn7kh (true $m \approx \$76$) the copier DP held \$43 every season.
+The ablation (Part C, section 15) showed that copier logic sometimes stops the demand model from learning. Against a copier both prices are always equal and the held price never moves, so the model never sees new information. In 3Cn7kh (true $m \approx \$76$) the copier DP held \$43 every season.
 
 Variants on 13 copier matches, 100 seasons (vs v6.9 without copier exploration), plus self-play in 3AbmmC (6 seeds):
 
@@ -64,7 +180,7 @@ Variants on 13 copier matches, 100 seasons (vs v6.9 without copier exploration),
 
 **Dry-day discount cap** (`DRY_DAY_CUT_MAX = 6`, from the parallel review in [`REVIEW_v6.8.md`](REVIEW_v6.8.md)). In a market with ~0.3 buyers a day, a dry streak of 10+ days is routine. The old rule cut the price \$1 for every dry day past 7, without limit, and could trap it at the \$18 floor. Measured on top of the other v6.9 changes: −0.00% on data/v6.7 days 3–4, +0.00% on data/v6.8, +0.00% (one match +2.3%) on data/v6.7 (sample). It is a guard: it changes nothing in normal markets and stops a collapse in thin ones.
 
-## A4. Could the model be simpler or better?
+## B4. Could the model be simpler or better?
 
 **Removing the rules (pure DP).** If the demand model is good, the DP already answers dumpers optimally, so the rules might be unnecessary. Tested on top of the v6.9 sell-out fix:
 
@@ -96,7 +212,7 @@ The DP assumes the rival's prices do not depend on ours. Against a copier that i
 
 Within a match, real season totals vary less than chance (spread 6.2 seats vs 7.9): our pricing reacts during the season and no season sells more than 80 seats. The DP re-prices daily from the seats actually left, so it does not need to predict that.
 
-## A5. v6.9 vs v6.8: all checks
+## B5. v6.9 vs v6.8: all checks
 
 ![](imgs/v69_results.png)
 
@@ -118,7 +234,7 @@ Within a match, real season totals vary less than chance (spread 6.2 seats vs 7.
 
 **The losing matches** (−11.3%, −7.2%, −6.7%) are copier matches measured over 10–20 seasons. The probes cost a little in the first 15 copier seasons and pay back afterwards. Over 100 seasons, as in a tournament, copier matches gain 1.11%. No losing match outside the copier group is worse than −5.4% (a \$1,566 market).
 
-## A6. What to expect in the next tournament
+## B6. What to expect in the next tournament
 
 - **Rich markets where the rival sells out first:** fewer early sell-outs and +1% to +13% in those matches.
 - **Exact copiers:** a slightly lower price for one day a week in the first 15 seasons, then a better-learned held price.
@@ -127,7 +243,7 @@ Within a match, real season totals vary less than chance (spread 6.2 seats vs 7.
 
 ---
 
-# Part B — v6.8 evaluation on data/v6.7 (background; section numbers below refer to this part)
+# Part C — v6.8 evaluation on data/v6.7 (background; section numbers below refer to this part)
 
 ## 1. Summary
 

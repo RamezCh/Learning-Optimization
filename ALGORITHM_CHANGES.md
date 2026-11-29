@@ -1282,3 +1282,49 @@ Also tested:
 ### 26.4 Files
 
 `duopoly.py` (v6.9), `analytics/experiments/duopoly_v68.py` (previous version), `tests/test_v69_sellout_dither.py` (6 tests), `tests/test_v69_dry_cut_cap.py` (10 tests from the parallel review; 80 in total), `REVIEW_v6.8.md`, `analytics/review_v68/` (evaluation script and result tables), `analytics/review_v67/demand_compare.py`, `analytics/review_v67/r2_ceiling.py`, `EVALUATION.md` (v6.9, Part A), `EVALUATION_v6.8.md` (archive), `imgs/v69_*.png`.
+
+## 27. v7.0: The DP Decides, a Lower Floor and the Rival's Remaining Seats (`data/v6.9`)
+
+### 27.1 What the v6.9 tournament showed
+
+- Three files, 60 matches × 100 seasons. v6.9 earned 96.6% of the perfect-information DP and 102% of the fair DP. It sold out in 31% of seasons and was out of seats on 0.77% of season-days: the early sell-outs of v6.8 are gone.
+- **The 10 weakest matches hold 67% of the gap.** In them, hand rules from before the DP overrode it: the \$58 hold against a rival at \$18–\$19.50 ran all season after the demand model was fitted, and the \$25 clamp lifted the DP's price (hZbibw).
+- **Dead markets at our own floor.** In data/v6.7–v6.9, 32 of 300 match-files sold fewer than 3 seats a season at \$18 while the rival sold at \$0.50–\$15. The game has no minimum price and unsold seats are worth \$0. The oracle with a \$1 floor earns 2.2% more than with \$18.
+- **The rival's sell-out did not depend on our price.** v6.9's DP used the share of past seasons in which the rival was still selling on each day, the same in every season.
+
+### 27.2 Changes
+
+| # | Change | Flag |
+| :---: | :--- | :--- |
+| 1 | The \$58 hold against a dumping rival applies only before the demand model is fitted | (code: `_calculate_duopoly_price`) |
+| 2 | The \$25 clamp no longer lifts the DP's price | (code: `_clamp_price`, `dp_active`) |
+| 3 | Floor \$5 instead of \$18 in markets whose fitted willingness to pay $m$ is below \$25 (DP, daily price search, dry-day discount), but not against a rival that follows our price (simulated followers went down with us: −63% in one market, −15% with this rule) | `LOW_FLOOR = 5.0`, `LOW_FLOOR_M = 25.0`, `LOW_FLOOR_NO_FOLLOWER = True` |
+| 4 | The DP estimates the rival's remaining seats: rival's expected daily sales from the choice model with the roles swapped, scaled by a factor calibrated on its past sell-out days; P(still selling on day d) = PoissonCDF(79; past + ρ·later) / PoissonCDF(79; past). Replaces the historical share after 2 rival sell-outs. | `RIVAL_INVENTORY_IN_DP = True`, `RIVAL_INV_MIN_SEASONS = 2`, `RIVAL_INV_BLEND = 1.0` |
+
+Tested and rejected: segment demand model with hard caps \$50/\$85/\$150 (worse in 93 of 152 matches), random-forest rival forecast (worse for tomorrow), learned prior across matches (+0.19% vs +0.31%), earlier first fit (+0.24%), daily DP rebuild (+0.25%), \$10 floor (+1.30% vs +1.40%), \$20 threshold (+0.64% vs +0.95% on data/v6.7).
+
+### 27.3 Results (v7.0 vs v6.9, test bed with the same buyers)
+
+| Check | Change | 95% interval | Better / worse |
+| :--- | :---: | :---: | :---: |
+| data/v6.9, 100 seasons (60 matches) | +1.46% | +0.58% to +2.93% | 21 / 1 |
+| data/v6.8, 100 seasons (30 matches) | +0.45% | -0.02% to +1.11% | 6 / 2 |
+| data/v6.7 days 3-4, 20 seasons (181 matches) | +0.92% | +0.44% to +1.54% | 40 / 9 |
+| data/v6.7, 20 seasons (206 matches) | +1.05% | +0.64% to +1.60% | 50 / 9 |
+| data/v6.6, 20 seasons (59 matches) | +0.83% | +0.17% to +1.78% | 11 / 2 |
+| data/v6.5, 20 seasons (89 matches) | +0.58% | +0.27% to +1.00% | 21 / 4 |
+| data/v6.4 unseen, 10 seasons (206 matches) | +1.08% | +0.69% to +1.54% | 61 / 10 |
+| copier matches, 100 seasons (37 matches) | -0.02% | -0.07% to +0.00% | 0 / 1 |
+| lag-2 copiers (59 matches) | +0.80% | +0.14% to +1.76% | 11 / 3 |
+| noisy copiers (59 matches) | +0.81% | +0.15% to +1.77% | 11 / 3 |
+| partial copiers (59 matches) | +0.83% | +0.16% to +1.78% | 11 / 2 |
+| self-play, v7.0 vs itself compared with v6.9 vs itself (9 markets) | +2.07% | -0.97% to +9.25% | 3 / 2 |
+| self-play, v7.0 against v6.9 head to head (9 markets) | +0.11% | -0.82% to +1.39% | 2 / 4 |
+| simulated classmate rivals (42 rivals) | +0.66% | +0.26% to +1.23% | 12 / 2 |
+| simulated rivals, low-price markets (41 rivals) | +23.29% | +16.61% to +36.27% | 34 / 3 |
+
+Near-dead markets (under \$100 a season in the logs) are where the test bed is least reliable: its demand falls off smoothly with price, real buyers have hard caps. Without the 10 such matches on data/v6.9: +0.74%.
+
+### 27.4 Files
+
+`duopoly.py` (v7.0), `analytics/experiments/duopoly_v69.py` (previous version), `tests/test_v70_floor_inventory.py` (8 tests; `tests/test_v69_dry_cut_cap.py` updated for the \$5 floor), `analytics/review_v69/` (evaluation script, summary, latency, figures, data analyses), `EVALUATION.md` (v7.0, Part A), `EVALUATION_v6.9.md` (archive), `imgs/v70_*.png`.

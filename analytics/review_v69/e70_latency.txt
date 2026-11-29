@@ -1,0 +1,4 @@
+normal  calls  3030  mean    1.9 ms  p99   16.0 ms  max   32.1 ms
+rich    calls  3030  mean    2.4 ms  p99   16.8 ms  max   33.3 ms
+low_m   calls  3030  mean    1.8 ms  p99   15.2 ms  max   38.1 ms
+ALL     calls  9090  mean    2.0 ms  p99   15.7 ms  max   38.1 ms

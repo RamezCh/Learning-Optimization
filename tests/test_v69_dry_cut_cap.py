@@ -97,11 +97,10 @@ def test_dry_days_allowed():
 # ---------------------------------------------------------------------------
 
 def test_price_never_below_unconstrained_floor():
-    """Price must ALWAYS stay at or above the $18 floor, even after 100 dry days."""
+    """Price never below the market's floor: $18, or $5 once the fitted willingness to pay is below $25 (v7.0)."""
     prices = _run_zero_demand_season(n_days=100)
-    assert all(p >= duopoly.UNCONSTRAINED_FLOOR for p in prices), (
-        f"Price dipped below floor: min={min(prices):.2f}"
-    )
+    assert all(p >= duopoly.LOW_FLOOR for p in prices), f"Price dipped below the low floor: min={min(prices):.2f}"
+    assert all(p >= duopoly.UNCONSTRAINED_FLOOR for p in prices[:40]), "Below $18 before the demand model is fitted"
 
 
 def test_price_capped_at_most_6_below_initial():
@@ -141,15 +140,13 @@ def test_price_capped_at_most_6_below_initial():
 
 def test_price_stabilises_after_cap():
     """
-    Once the cap kicks in the price should be STABLE (± $1 rounding) for the
-    remainder of the season — it must NOT keep drifting down indefinitely.
+    Once the price has fallen to where it stops (the $6 cap, or since v7.0 the $5 floor of a market with no
+    buyers at $18), it stays: it must NOT keep drifting.
     """
-    prices = _run_zero_demand_season(n_days=60)
-    post_cap = prices[20:]
-    spread = max(post_cap) - min(post_cap)
-    assert spread <= 3.0, (
-        f"Price still drifting after cap: spread={spread:.2f} over days 20-60"
-    )
+    prices = _run_zero_demand_season(n_days=100)
+    post = prices[70:]
+    spread = max(post) - min(post)
+    assert spread <= 3.0, f"Price still drifting: spread={spread:.2f} over days 70-100"
 
 
 # ---------------------------------------------------------------------------

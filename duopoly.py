@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v6.9).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.0).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -132,12 +132,26 @@ Architectural Overview:
       copies of this algorithm also look like copiers and +-$8 probes cost -3.4% in self-play (3AbmmC).
    d. Dry-day discount capped at $6 (DRY_DAY_CUT_MAX; from the parallel review of data/v6.7 days 3-4,
       REVIEW_v6.8.md): in thin markets a 10-day dry streak is routine and the uncapped cut trapped prices at $18.
+13. The DP decides, a lower floor, and the rival's seats (v7.0, from the data/v6.9 tournament):
+   a. Two hand rules no longer override the DP. The $58 hold against a $18-dumping rival now applies only before
+      the demand model is fitted; afterwards the DP prices against the dumper like any rival (v6.9 held $58 for
+      whole seasons in markets where buyers would not pay it). The $25 clamp no longer lifts the DP's price.
+   b. Low floor (LOW_FLOOR / LOW_FLOOR_M): in markets whose fitted willingness to pay m is below $25 the DP and
+      the daily price search go down to $5 instead of $18. In data/v6.7-v6.9 about 1 match-file in 10 sold fewer
+      than 3 seats a season at $18 while the rival sold at $0.50-$15; unsold seats are worth $0.
+      Not against a rival whose reaction model says it follows our price (LOW_FLOOR_NO_FOLLOWER): simulated
+      followers went down with us and both lost (one simulated market -63%, -15% with this rule).
+   c. The rival's remaining seats (RIVAL_INVENTORY_IN_DP). Every day the rival's expected sales come from the
+      choice model with the roles swapped; a factor rho, calibrated on the rival's past sell-out days, corrects
+      their scale. P(rival still selling on day d) = PoissonCDF(79; past + rho * expected later sales) /
+      PoissonCDF(79; past) replaces the historical sell-out share in the DP once 2 sell-outs were seen.
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 from sklearn.linear_model import LinearRegression
 from scipy.optimize import linprog, minimize, minimize_scalar
+from scipy.stats import poisson
 
 # -----------------------------------------------------------------------------
 # Domain Constants
@@ -159,6 +173,31 @@ LOW_SALES_SEASON_THRESHOLD: int = 42
 # value (mu = 0) and the price only has to maximise price x expected seats.
 CAPACITY_SLACK: float = 0.9              # mu = 0 when expected demand <= 90% of seats left
 UNCONSTRAINED_FLOOR: float = 18.0        # lowest price in market-sized mode
+LOW_FLOOR: float = 5.0                    # v7.0: lowest price where buyers will not pay $18 ...
+LOW_FLOOR_M: float = 25.0                 # ... i.e. the fitted willingness-to-pay midpoint m is below $25
+RIVAL_INVENTORY_IN_DP = True              # v7.0: P(rival still has seats) from its estimated remaining seats, not history
+RIVAL_INV_MIN_SEASONS = 2                 # ... seasons of sell-out evidence needed to calibrate the estimate
+RIVAL_INV_BLEND = 1.0                     # ... weight of the estimate vs the historical share (1 = estimate only)
+LOW_FLOOR_NO_FOLLOWER = True              # ... no low floor against a rival that follows our price down
+
+
+def _price_floor(state=None, theta=None) -> float:
+    """v7.0: $18 normally; $5 in markets whose fitted willingness to pay is below $25 (in data/v6.7-v6.9 ~10% of
+    matches sold < 3 seats a season at our $18 floor while the rival priced $0.50-$15)."""
+    if state is not None and LOW_FLOOR_NO_FOLLOWER and _rival_follows(state):
+        return UNCONSTRAINED_FLOOR          # a rival that follows us down would turn the low floor into a price war
+    if theta is None and state is not None and state.get("logit_fitted", False):
+        theta = state.get("logit_theta")
+    if theta is not None and np.exp(theta[1]) < LOW_FLOOR_M:
+        return LOW_FLOOR
+    return UNCONSTRAINED_FLOOR
+
+
+def _rival_follows(state) -> bool:
+    """v7.0: the rival's reaction model says it follows our price (steady-state slope b / (1 - c) >= COOP_MIN_FOLLOW,
+    the test of the v6.8 cooperative offer)."""
+    reaction = (state.get("rival_model") or {}).get("reaction")
+    return bool(reaction and reaction[1] < 0.95 and reaction[2] / (1.0 - reaction[1]) >= COOP_MIN_FOLLOW)
 HIGH_RIVAL_CAP: float = 48.0             # never price above this when the rival is >= $58
 # v6.4: copying rival. Rival's price today equals our price yesterday.
 COPIER_TOLERANCE: float = 0.6            # $ difference counted as a copy
@@ -412,6 +451,7 @@ def _handle_season_transition(
         state["last_closed_season"] = state.get("last_season_seen")
 
     _close_coop_season(state)
+    state["rinv_cum"] = 0.0                                              # v7.0: rival's estimated seats sold this season
     if _rival_is_copier(state):
         state["copier_seasons"] = state.get("copier_seasons", 0) + 1     # v6.9: seasons played against a copier
     state["last_season_seen"] = new_season
@@ -631,6 +671,12 @@ def _update_real_time_signals(
             errors.append(float(latest_rival_price - fc[1]))
             del errors[:-RIVAL_ERR_WINDOW]
 
+        # v7.0: the rival's expected sales yesterday (choice model, both prices) -> estimated seats it has sold
+        if RIVAL_INVENTORY_IN_DP and state.get("logit_fitted", False) and _rival_was_selling(period - 1, state):
+            ours = my_prev_price if my_prev_price < SERVER_SOLDOUT_PRICE_THRESHOLD else 1000.0
+            state["rinv_cum"] = state.get("rinv_cum", 0.0) + float(
+                _rival_rate(state["logit_theta"], latest_rival_price, ours, (period - 2) / float(TOTAL_SELLING_PERIODS - 1)))
+
         # Update EMA
         smoothing = 0.25
         current_ema = state.get("rival_ema_price", DEFAULT_NEUTRAL_PRICE)
@@ -835,7 +881,7 @@ def _calculate_duopoly_price(
     # If rival <= $19.50:
     # - In standard/high demand: Hold $58 to force dumper to exhaust stock and trigger monopoly.
     # - In low demand: Dumper will never sell out! Contest volume down to $18 to prevent $0 blowout.
-    if latest_rival_price <= 19.5 and rival_recent_avg <= 19.5:
+    if latest_rival_price <= 19.5 and rival_recent_avg <= 19.5 and not state.get("logit_fitted", False):
         min_periods_needed = int(np.ceil(remaining_capacity / 1.85))
         safe_holdout_deadline = max(55, (TOTAL_SELLING_PERIODS + 1) - min_periods_needed)
         if period < safe_holdout_deadline and not is_low_demand and consecutive_low_sales == 0:
@@ -911,7 +957,7 @@ def _capacity_is_slack(period: int, remaining_capacity: int, state: Dict[str, An
     if RIVAL_PATH_IN_SIZING:
         rival = _forecast_rival_path(period, state)[0][period:TOTAL_SELLING_PERIODS + 1][None, :]
     taus = (np.arange(period, TOTAL_SELLING_PERIODS + 1) - 1) / float(TOTAL_SELLING_PERIODS - 1)
-    grid = np.arange(UNCONSTRAINED_FLOOR, MAX_PRICE + 0.01, 1.0)
+    grid = np.arange(_price_floor(state), MAX_PRICE + 0.01, 1.0)
     rates = _logit_rate(theta, grid[:, None], rival, taus[None, :])
     best = np.argmax(grid[:, None] * rates, axis=0)
     expected_demand = float(rates[best, np.arange(len(taus))].sum())
@@ -1083,7 +1129,7 @@ def _calculate_revenue_max_price(period: int, rival_price: float, state: Dict[st
     """
     theta = state.get("logit_theta", list(LOGIT_PRIOR))
     tau = (period - 1) / float(TOTAL_SELLING_PERIODS - 1)
-    grid = np.arange(UNCONSTRAINED_FLOOR, MAX_PRICE + 0.01, 0.5)
+    grid = np.arange(_price_floor(state), MAX_PRICE + 0.01, 0.5)
     if _rival_is_copier(state):
         if COPIER_DP and state.get("logit_fitted", False) and np.exp(state["logit_theta"][1]) <= COPIER_DP_MAX_M:
             # v6.9: against a copier both prices are always equal and the held price never moves, so the demand model
@@ -1117,14 +1163,14 @@ def _calculate_revenue_max_price(period: int, rival_price: float, state: Dict[st
     if NLP_PRICE:
         # Lecture step 4: one-dimensional revenue maximisation with a standard solver.
         res = minimize_scalar(lambda q: -q * float(np.mean(_logit_rate(theta, q, rival_price, tau))),
-                              bounds=(max(UNCONSTRAINED_FLOOR, price - 0.5), min(MAX_PRICE, price + 0.5)),
+                              bounds=(max(_price_floor(state), price - 0.5), min(MAX_PRICE, price + 0.5)),
                               method="bounded", options={"xatol": 0.02})
         if np.isfinite(res.x):
             price = round(float(res.x), 1)
     # v6.9 (parallel review, REVIEW_v6.8.md): cap the dry-day discount at $6. In thin markets (~0.3 buyers/day) a
     # 10-day dry streak is routine; an uncapped $1/day cut trapped the price at the $18 floor.
     dry_cut = min(DRY_DAY_CUT_MAX, DRY_DAY_CUT * max(0, state.get("dry_days", 0) - DRY_DAYS_ALLOWED))
-    return max(UNCONSTRAINED_FLOOR, price - dry_cut)
+    return max(_price_floor(state), price - dry_cut)
 
 
 def _get_recent_rival_average(state: Dict[str, Any], fallback: float) -> float:
@@ -1236,7 +1282,9 @@ def _clamp_price(price: float, state: Optional[Dict[str, Any]] = None) -> float:
         else MIN_PRICE
     )
     if state and _is_unconstrained(state) and not _rival_is_copier(state):
-        min_p = min(min_p, UNCONSTRAINED_FLOOR)
+        min_p = min(min_p, _price_floor(state))
+    if state and state.get("dp_active", False):
+        min_p = min(min_p, _price_floor(state))      # v7.0: the DP searches floor-$100; do not lift its price to $25
     return float(np.clip(price, min_p, MAX_PRICE))
 
 
@@ -1249,7 +1297,7 @@ def _persist_decision(price: float, state: Dict[str, Any]) -> None:
 # v6.5: seat value from dynamic programming on the fitted choice model
 # Switches below were tested on/off on the v6.4 test bed (ALGORITHM_CHANGES.md section 22).
 # -----------------------------------------------------------------------------
-DP_PRICE_GRID = np.arange(18.0, 100.01, 1.0)
+DP_PRICE_GRID = np.arange(LOW_FLOOR, 100.01, 1.0)       # v7.0: from $5; prices below _price_floor are masked
 DP_KMAX = 7
 DP_REFRESH_DAYS = 10
 DP_BAND = False            # True: clip the DP price to [rival - undercut, rival + 12]
@@ -1259,7 +1307,7 @@ DP_MONOPOLY = True         # v6.7: DP price (no rival) when the rival is sold ou
 MONOPOLY_DP_CAP = False     # ... capped at the hand-made monopoly price (v6.5 tested it uncapped: rejected)
 
 
-def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=None):
+def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=None, floor=None):
     """V[t][s] = expected revenue from day t to 100 with s seats, pricing optimally each day.
     Demand per day ~ Poisson(choice-model rate), capped at seats left.
     rival: one price held for all days, or an array indexed by day (the forecast rival path).
@@ -1267,6 +1315,8 @@ def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=
     selling_share: optional array indexed by day, P(rival still sells on that day); on the other
     days we are alone in the market."""
     fact = np.array([1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880], dtype=float)[:DP_KMAX + 1]
+    if floor is None:
+        floor = _price_floor(theta=theta)                   # v7.0: prices below the market's floor are not allowed
     S = DEFAULT_TOTAL_CAPACITY
     seats = np.arange(S + 1)
     k = np.arange(DP_KMAX + 1)
@@ -1288,6 +1338,7 @@ def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=
         exp_sold = pmf @ sold.T                               # (P, S+1)
         cont = pmf @ V[t + 1][idx].T                          # (P, S+1)
         tot = DP_PRICE_GRID[:, None] * exp_sold + cont
+        tot[DP_PRICE_GRID < floor] = -np.inf
         V[t] = tot.max(axis=0); POL[t] = DP_PRICE_GRID[tot.argmax(axis=0)]
     return V, POL
 
@@ -1354,7 +1405,8 @@ def _dp_seat_value(period, seats_left, rival_price, state):
     cache = state.get("dp_cache")
     follower = _rival_follower(state)
     stale = (cache is None or cache["season"] != state.get("last_season_seen") or period - cache["day"] >= DP_REFRESH_DAYS
-             or cache["theta"] != state["logit_theta"] or cache.get("follower") != follower)
+             or cache["theta"] != state["logit_theta"] or cache.get("follower") != follower
+             or cache.get("floor") != _price_floor(state))
     if stale:
         if RIVAL_PATH_IN_DP:
             rival, share = _forecast_rival_path(period, state)
@@ -1363,9 +1415,10 @@ def _dp_seat_value(period, seats_left, rival_price, state):
         else:
             recent = state.get("rival_recent_prices", [])
             rival, share = (float(np.mean(recent[-5:])) if recent else float(rival_price)), None
-        V, POL = _dp_values(np.array(state["logit_theta"]), rival, period, share, react=follower)
+        floor = _price_floor(state)
+        V, POL = _dp_values(np.array(state["logit_theta"]), rival, period, share, react=follower, floor=floor)
         cache = {"season": state.get("last_season_seen"), "day": period, "theta": list(state["logit_theta"]), "V": V, "POL": POL,
-                 "follower": follower}
+                 "follower": follower, "floor": floor}
         state["dp_cache"] = cache
     V = cache["V"]
     state["dp_price"] = float(cache["POL"][period][seats_left])
@@ -1402,6 +1455,7 @@ def _solve_price_today(period, seats_left, rival_today, value_tomorrow, state):
         return float(pmf_of(price)[0] @ (price * sold + future))
 
     on_grid = np.einsum("pk,pk->p", pmf_of(DP_PRICE_GRID), DP_PRICE_GRID[:, None] * sold[None, :] + future[None, :])
+    on_grid[DP_PRICE_GRID < _price_floor(state)] = -np.inf
     start = float(DP_PRICE_GRID[int(np.argmax(on_grid))])
     try:
         res = minimize_scalar(lambda q: -value(float(q)), method="bounded", options={"xatol": 0.02},
@@ -1474,6 +1528,7 @@ def _store_rival_path(prices_history, state):
     days = list(state.get("rival_cap_days", []))[:TOTAL_SELLING_PERIODS]
     days += [True] * (TOTAL_SELLING_PERIODS - len(days))
     selling = np.array(days, dtype=bool) & (rival > 0.0) & (rival < SERVER_SOLDOUT_PRICE_THRESHOLD)
+    _calibrate_rival_inventory(own, rival, selling, state)
     state.setdefault("rival_paths", []).append(np.where(selling, rival, np.nan).tolist())
     state.setdefault("own_paths", []).append(own.tolist())
     del state["rival_paths"][:-RIVAL_PATH_SEASONS]
@@ -1568,6 +1623,70 @@ def _forecast_rival_today(state, fallback):
     return float(np.clip(guess, lo, hi))
 
 
+def _rival_rate(theta, r, p, tau):
+    """v7.0: the rival's expected sales per day in our choice model (same buyers, same m and b, roles swapped)."""
+    n, m, b = np.exp(theta[0]), np.exp(theta[1]), np.exp(theta[2])
+    eo = np.exp(np.clip(b * (m - np.asarray(p, dtype=float)), -50, 50))
+    er = np.exp(np.clip(b * (m - np.asarray(r, dtype=float)), -50, 50))
+    return n * np.exp(theta[3] * np.asarray(tau, dtype=float)) * er / (1.0 + eo + er)
+
+
+def _calibrate_rival_inventory(own, rival, selling, state):
+    """
+    v7.0, end of season: how far off was the estimate of the rival's sales? If the rival sold out on day d, it sold
+    80 seats by then: ratio = 80 / estimated sales before d. If it never sold out it sold fewer than 80: an upper
+    bound 80 / estimated season sales. The scale factor rho multiplies all later estimates.
+    """
+    if not (RIVAL_INVENTORY_IN_DP and state.get("logit_fitted", False)):
+        return
+    T = TOTAL_SELLING_PERIODS
+    tau = np.arange(T) / float(T - 1)
+    ours = np.where(own < SERVER_SOLDOUT_PRICE_THRESHOLD, own, 1000.0)
+    rate = np.where(selling, _rival_rate(state["logit_theta"], np.where(selling, rival, 1000.0), ours, tau), 0.0)
+    out = np.where(~selling)[0]
+    gone = out[out > 0]
+    if len(gone) and selling[:gone[0]].all() and not selling[gone[0]:].any():
+        cum = rate[:gone[0]].sum()
+        if cum > 5.0:
+            state.setdefault("rinv_ratios", []).append(float(DEFAULT_TOTAL_CAPACITY / cum))
+    elif selling.all():
+        cum = rate.sum()
+        if cum > 5.0:
+            state.setdefault("rinv_bounds", []).append(float(DEFAULT_TOTAL_CAPACITY / cum))
+    for key in ("rinv_ratios", "rinv_bounds"):
+        if key in state:
+            del state[key][:-10]
+
+
+def _rival_still_selling(period, path, state):
+    """
+    v7.0: P(rival still has seats on day d | it has seats today) for every day d, from its estimated remaining
+    seats: sold so far ~ Poisson(rho * estimated sales), later sales at its forecast prices against our current
+    price. None until the estimate is calibrated on RIVAL_INV_MIN_SEASONS seasons in which the rival sold out.
+    """
+    ratios = state.get("rinv_ratios", [])
+    if not (RIVAL_INVENTORY_IN_DP and state.get("logit_fitted", False) and len(ratios) >= RIVAL_INV_MIN_SEASONS):
+        return None
+    rho = float(np.clip(np.median(ratios), 0.3, 3.0))
+    bounds = state.get("rinv_bounds", [])
+    if len(bounds) >= 2:
+        rho = min(rho, float(np.clip(np.median(bounds), 0.3, 3.0)))
+    T = TOTAL_SELLING_PERIODS
+    days = np.arange(T + 2)
+    tau = np.clip((days - 1) / float(T - 1), 0.0, 1.0)
+    ours = float(state.get("my_last_price", DEFAULT_RIVAL_PRICE))
+    ours = ours if ours < SERVER_SOLDOUT_PRICE_THRESHOLD else 1000.0
+    rate = _rival_rate(state["logit_theta"], path, ours, tau)
+    rate[: max(period, 0)] = 0.0
+    later = np.concatenate([[0.0], np.cumsum(rate)[:-1]])          # expected sales from today up to day d - 1
+    past = rho * state.get("rinv_cum", 0.0)
+    cap = DEFAULT_TOTAL_CAPACITY - 1
+    now = max(poisson.cdf(cap, past), 1e-6)
+    share = np.clip(poisson.cdf(cap, past + rho * later) / now, 0.0, 1.0)
+    share[: period + 1] = 1.0
+    return share
+
+
 def _forecast_rival_path(period, state):
     """
     Forecast of the rival's price for every day (array indexed by day 1..100; entries before
@@ -1594,4 +1713,7 @@ def _forecast_rival_path(period, state):
     sell = np.r_[1.0, model["share"], model["share"][-1]]
     base = max(sell[min(max(period, 1), T)], 1e-6)
     share = np.where(ahead > 0, np.clip(sell / base, 0.0, 1.0), 1.0)
+    est = _rival_still_selling(period, path, state)
+    if est is not None:
+        share = RIVAL_INV_BLEND * est + (1.0 - RIVAL_INV_BLEND) * share
     return path, share
