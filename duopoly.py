@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.0).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.1).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -145,6 +145,23 @@ Architectural Overview:
       choice model with the roles swapped; a factor rho, calibrated on the rival's past sell-out days, corrects
       their scale. P(rival still selling on day d) = PoissonCDF(79; past + rho * expected later sales) /
       PoissonCDF(79; past) replaces the historical sell-out share in the DP once 2 sell-outs were seen.
+14. A copy of ourselves and undercutting followers (v7.1, from the data/v7 tournament):
+   a. Mirror (MIRROR_*): two copies of this algorithm post nearly the same price on the same day. The copier check
+      (rival today = our price yesterday, on days we moved) never fired, both copies saw half the sales, read a weak
+      market and sat at $18 (MqQ6B6: 55% of the oracle, 70% of days at $18). Behaviour cannot tell a copy of us from
+      other rivals (prices within $1 on 69-98% of days for our own accounts, up to 83% for others), so on the first 8 days of
+      each season our price ends in $x.x3 (the highest such price not above the chosen one, <= 10 cents lower). >= 90%
+      of >= 5 rival prices on those days ending in $x.x3 latches "mirror" for the match (days on which the rival posted
+      our price of the day before are skipped: a copier would carry the signature too). Signing only 8 days a season
+      keeps the test bed unchanged: signing every day moved thin markets by up to 15% through the learning path. Then both copies post
+      the matched-price DP price (as against a copier) and take the lower of it and the rival's price, so two
+      slightly different fits meet at one price. 3 days with the rival more than $5 below ends it for the season;
+      broken in 2 seasons in a row unlatches it.
+   b. Follower (FOLLOW_*): a rival that moves to $1-$3 below our new price the day after we move. >= 35% of >= 40
+      such days over the match marks it (a rival that just sits $1-$3 below a steady price is not one: in data/v7
+      those rivals were cheap bots at $15-$17 below our $18 floor, their price did not react to ours); the DP then prices with the rival at our price minus its median gap (rival = p + gap),
+      and the low floor and cooperation treat it as a follower. The reaction model missed these rivals: it is only
+      kept when it beats "same price as yesterday", and a follower of a steady price is steady too.
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -196,6 +213,8 @@ def _price_floor(state=None, theta=None) -> float:
 def _rival_follows(state) -> bool:
     """v7.0: the rival's reaction model says it follows our price (steady-state slope b / (1 - c) >= COOP_MIN_FOLLOW,
     the test of the v6.8 cooperative offer)."""
+    if _explicit_follower(state) is not None:
+        return True                         # v7.1: undercuts our new price by $1-$3 the next day
     reaction = (state.get("rival_model") or {}).get("reaction")
     return bool(reaction and reaction[1] < 0.95 and reaction[2] / (1.0 - reaction[1]) >= COOP_MIN_FOLLOW)
 HIGH_RIVAL_CAP: float = 48.0             # never price above this when the rival is >= $58
@@ -362,13 +381,15 @@ def p(
             remaining_capacity,
             state
         )
-        if not _rival_is_copier(state):
+        if not _rival_is_copier(state) and not state.get("mirror_on_today", False):
             coop = _coop_price(period, state, raw_price)
             if coop is not None:
                 raw_price = max(raw_price, coop)
 
     # 7. Safety Bounds & State Persistence
     final_price = _clamp_price(raw_price, state)
+    if period <= MIRROR_SIGN_DAYS:
+        final_price = _sign_price(final_price)
     _persist_decision(final_price, state)
 
     return final_price, state
@@ -451,6 +472,7 @@ def _handle_season_transition(
         state["last_closed_season"] = state.get("last_season_seen")
 
     _close_coop_season(state)
+    _close_mirror_season(state)
     state["rinv_cum"] = 0.0                                              # v7.0: rival's estimated seats sold this season
     if _rival_is_copier(state):
         state["copier_seasons"] = state.get("copier_seasons", 0) + 1     # v6.9: seasons played against a copier
@@ -716,6 +738,7 @@ def _update_real_time_signals(
                 checks.append(0)
             if len(checks) > COPIER_WINDOW:
                 checks.pop(0)
+            _update_mirror_and_follower_checks(period, prices_history, state)
 
         state["dry_days"] = 0 if last_demand > 0 else state.get("dry_days", 0) + 1
 
@@ -864,6 +887,9 @@ def _calculate_duopoly_price(
 
     # Branch 0 (v6.4): market-sized pricing or a copying rival. Capacity does not bind, so the
     # plan, the gap and the gap-driven guards below do not apply.
+    mirror = _mirror_price(period, state)
+    if mirror is not None:
+        return mirror
     if _rival_is_copier(state) or _is_unconstrained(state):
         return _calculate_revenue_max_price(period, latest_rival_price, state)
 
@@ -1059,8 +1085,7 @@ def _price_war_evidence(state: Dict[str, Any]) -> bool:
     give the reaction model nothing to fit), or (3) cooperation held through last season. Against a rival that
     ignores us none of these holds, so no attempt is made (test bed: attempts cost ~3% there).
     """
-    reaction = (state.get("rival_model") or {}).get("reaction")
-    if reaction and reaction[1] < 0.95 and reaction[2] / (1.0 - reaction[1]) >= COOP_MIN_FOLLOW:
+    if _rival_follows(state):
         return True
     own, riv = state.get("own_paths", []), state.get("rival_paths", [])
     if own and riv:
@@ -1381,7 +1406,12 @@ def _rival_follower(state):
     settles at  r(p) = a / (1 - c) + b / (1 - c) * p  (kept inside the range of rival prices seen).
     A follower is a rival with steady-state slope b / (1 - c) >= LEADER_MIN_BETA.
     """
-    if not LEADER_PRICING or _rival_is_copier(state):
+    if _rival_is_copier(state):
+        return None
+    explicit = _explicit_follower(state)
+    if explicit is not None:
+        return explicit                     # v7.1: rival = our price + its usual gap
+    if not LEADER_PRICING:
         return None
     model = state.get("rival_model") or {}
     reaction = model.get("reaction")
@@ -1497,6 +1527,130 @@ COOP_PRICING = True            # v6.8: when capacity is slack, offer the price t
 COOP_PATIENCE = 3              # ... undercut days before we return to the best reply for the rest of the season
 COOP_RETRY = 10                # ... if cooperative seasons earned less than the others, retry every 10 seasons
 COOP_MIN_FOLLOW = 0.3          # ... only against a rival that follows our price (reaction slope), or in a floor war
+
+
+# -----------------------------------------------------------------------------
+# v7.1: a copy of ourselves (mirror) and undercutting followers
+# -----------------------------------------------------------------------------
+MIRROR_PRICING = True          # v7.1: detect a copy of this algorithm and hold the matched-price DP price
+MIRROR_CENTS = 0.03            # ... on the first 8 days of a season our prices end in $x.x3 ...
+MIRROR_SIGN_DAYS = 8
+MIRROR_WINDOW = 30             # ... rival prices on those days kept for the check (not copies of our price the day before)
+MIRROR_MIN_CHECKS = 5
+MIRROR_SHARE = 0.9             # ... >= 90% of them end in $x.x3: another copy of this algorithm (by chance: 1 in 10 a day)
+MIRROR_ACCEPT = 5.0            # ... a rival up to $5 below our offer is matched, further below counts as undercutting
+MIRROR_PATIENCE = 3            # ... undercut days before mirror pricing stops for the season
+MIRROR_UNLATCH_SEASONS = 2     # ... broken in this many seasons in a row: no longer treated as a mirror
+FOLLOW_PRICING = True          # v7.1: detect a rival that posts $1-$3 below our new price the day after we move
+FOLLOW_GAP = (-3.1, -0.9)
+FOLLOW_GAPS_KEPT = 20          # ... recent gaps whose median is the follower's gap
+FOLLOW_MIN_CHECKS = 40         # ... counted over the whole match: short streaks happen by chance (a 20-day window
+FOLLOW_SHARE = 0.35            #     flagged 21 of 114 logged matches, real followers reach 42-44%, others <= 26%)
+
+
+def _update_mirror_and_follower_checks(period, prices_history, state):
+    """
+    Mirror: does the rival's price on the first 8 days of the season carry our signature (cents $x.x3)? Behaviour alone could not tell a copy of us
+    from other rivals: in data/v6.9-v7 our own accounts posted a price within $1 of each other on 69-98% of days,
+    other rivals on up to 83%, and short stretches of matching happened in most matches.
+    Follower: we changed our price the day before yesterday; did the rival move to $1-$3 below it yesterday?
+    Only days on which the rival was selling count.
+    """
+    if not (isinstance(prices_history, np.ndarray) and prices_history.ndim == 2 and prices_history.shape[1] >= 2):
+        return
+    if not _rival_was_selling(period - 1, state):
+        return
+    own, riv = prices_history[0, :], prices_history[1, :]
+    if own[-1] >= SERVER_SOLDOUT_PRICE_THRESHOLD or riv[-1] >= SERVER_SOLDOUT_PRICE_THRESHOLD:
+        return
+    if MIRROR_PRICING and period - 1 <= MIRROR_SIGN_DAYS and abs(riv[-1] - own[-2]) > 0.005:
+        # a copier posts our signed price one day later: days on which the rival posted our price of the day before
+        # say nothing
+        mc = state.setdefault("mirror_checks", [])
+        mc.append(1 if _is_signed(riv[-1]) else 0)
+        del mc[:-MIRROR_WINDOW]
+        if len(mc) >= MIRROR_MIN_CHECKS and np.mean(mc) >= MIRROR_SHARE:
+            state["mirror_latched"] = True
+    if prices_history.shape[1] >= 3 and abs(own[-2] - own[-3]) > 0.3:
+        gap = float(riv[-1] - own[-2])
+        moved = abs(riv[-1] - riv[-2]) > 0.3
+        hit = moved and FOLLOW_GAP[0] <= gap <= FOLLOW_GAP[1]
+        state["follow_n"] = state.get("follow_n", 0) + 1
+        state["follow_hits"] = state.get("follow_hits", 0) + int(hit)
+        if hit:
+            gaps = state.setdefault("follow_gaps", [])
+            gaps.append(gap)
+            del gaps[:-FOLLOW_GAPS_KEPT]
+
+
+def _sign_price(price: float) -> float:
+    """v7.1: the highest price ending in $x.x3 that is not above the chosen price (at most 10 cents lower), so other
+    copies of this algorithm can recognise us. Never rounded up: in steep markets a few cents above a rival's round
+    price cost sales. Sold-out and out-of-range prices are left alone."""
+    if not MIRROR_PRICING or price >= TERMINAL_SOLDOUT_PRICE - 1.0 or price < 1.0:
+        return price
+    return float(np.floor((price - MIRROR_CENTS) * 10.0 + 1e-9) / 10.0 + MIRROR_CENTS) if price < MAX_PRICE else price
+
+
+def _is_signed(price: float) -> bool:
+    cents = round(float(price) * 100.0) % 10
+    return cents == round(MIRROR_CENTS * 100.0)
+
+
+def _explicit_follower(state):
+    """(gap, 1, lo, hi) for the DP's rival reaction (rival = our price + gap, kept within the rival's price range),
+    or None."""
+    if not FOLLOW_PRICING or _rival_is_copier(state) or state.get("mirror_latched", False):
+        return None
+    n = state.get("follow_n", 0)
+    if n < FOLLOW_MIN_CHECKS or state.get("follow_hits", 0) / n < FOLLOW_SHARE or not state.get("follow_gaps"):
+        return None
+    recent = [r for r in state.get("rival_recent_prices", []) if r < SERVER_SOLDOUT_PRICE_THRESHOLD]
+    lo = min(recent) if recent else UNCONSTRAINED_FLOOR
+    lo = min(lo, UNCONSTRAINED_FLOOR)
+    return (float(np.median(state["follow_gaps"])), 1.0, float(lo), float(MAX_PRICE))
+
+
+def _mirror_price(period, state):
+    """
+    Against a copy of ourselves: the price that maximises revenue when the rival posts our price (copier DP, which
+    also prices scarce seats), matched down to the rival's price if it is at most $5 below. None when not a mirror,
+    before the demand model is fitted, or after the rival undercut on 3 days this season.
+    """
+    state["mirror_on_today"] = False
+    if not MIRROR_PRICING or not state.get("mirror_latched", False) or _rival_is_copier(state):
+        return None
+    if not state.get("logit_fitted", False) or np.exp(state["logit_theta"][1]) > COPIER_DP_MAX_M:
+        return None
+    if state.get("mirror_broken", False):
+        return None
+    target = float(np.clip(_dp_copier_price(period, state), COPIER_PRICE_RANGE[0], COPIER_PRICE_MAX))
+    rival = state.get("rival_last_price", target)
+    if state.get("mirror_last_day") == period - 1 and _rival_was_selling(period - 1, state):
+        if rival < target - MIRROR_ACCEPT:
+            state["mirror_undercut"] = state.get("mirror_undercut", 0) + 1
+            if state["mirror_undercut"] >= MIRROR_PATIENCE:
+                state["mirror_broken"] = True
+                return None
+        else:
+            state["mirror_undercut"] = 0
+            target = min(target, rival)
+    state["mirror_last_day"] = period
+    state["mirror_on_today"] = True
+    state["mirror_tried"] = True
+    return target
+
+
+def _close_mirror_season(state):
+    """End of season: count seasons in a row in which the mirror price was undercut; unlatch after 2."""
+    if state.get("mirror_tried", False):
+        state["mirror_broken_run"] = state.get("mirror_broken_run", 0) + 1 if state.get("mirror_broken", False) else 0
+        if state["mirror_broken_run"] >= MIRROR_UNLATCH_SEASONS:
+            state["mirror_latched"] = False
+            state["mirror_checks"] = []
+            state["mirror_broken_run"] = 0
+    state["mirror_tried"], state["mirror_broken"], state["mirror_undercut"] = False, False, 0
+    state["mirror_last_day"] = None
 
 
 def _rival_was_selling(day, state):

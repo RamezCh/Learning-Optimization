@@ -1328,3 +1328,48 @@ Near-dead markets (under \$100 a season in the logs) are where the test bed is l
 ### 27.4 Files
 
 `duopoly.py` (v7.0), `analytics/experiments/duopoly_v69.py` (previous version), `tests/test_v70_floor_inventory.py` (8 tests; `tests/test_v69_dry_cut_cap.py` updated for the \$5 floor), `analytics/review_v69/` (evaluation script, summary, latency, figures, data analyses), `EVALUATION.md` (v7.0, Part A), `EVALUATION_v6.9.md` (archive), `imgs/v70_*.png`.
+
+## 28. v7.1: A Copy of Ourselves and Undercutting Followers (`data/v7`)
+
+### 28.1 What the v7 tournament showed
+
+- Three files, 54 matches × 100 seasons. v7.0 earned 94.7% of the perfect-information DP for DeftDalmatian_2 (99.4% in the 16 matches against other teams). No errors in 180,000 decisions, 22 ms per decision on average.
+- **Our own accounts met and pushed each other to \$18.** In MqQ6B6 (DeftDalmatian_2 vs ProficientCivet_3) both copies earned 55% of the perfect-information DP and spent 70% of days at \$18; 43FGLC stuck at \$64 (81%). These two matches hold 79% of DeftDalmatian_2's gap. Replaying MqQ6B6 through v7.0 with the real history: identical prices mean each copy sees half the sales, reads a weak market and drops; cooperative offers (\$32, \$43 in season 3) were undercut by the other copy's DP and the truce broke on day 9. Two other own-account matches (vaBm78, 3Vmrhx) went fine.
+- **The copier check could not see it.** It asks whether the rival posts our price of the day before; two copies move on the same day.
+- **Self-play on this market's fitted demand reproduces the fall to \$18** (v7.0 vs itself, MqQ6B6 fit): the failure was testable before the run.
+- **"Over-pricing" against the perfect-information DP was not over-pricing.** In 3jGsU3, 4Wfx4d, 36yStM and XC4TGx we priced above that DP's prices, but against the fair DP (rival's typical path only) we reach 96–129%, and in our own logs the seasons with the highest prices earned the most (correlation, not proof). The gap is the value of knowing the rival's exact prices.
+- **A rival \$1–\$3 below our price is usually not a follower.** In 35T2ke, 4SZttQ and RtyjWy the rival sat \$1–\$3 below our price of the day before on 45–63% of days, but these were cheap bots at \$15–\$17 while we sat at the \$18 floor: their price did not react to ours (correlation of their change with our change of the day before: −0.06 to −0.01).
+
+### 28.2 Changes
+
+| # | Change | Flag |
+| :---: | :--- | :--- |
+| 1 | On the first 8 days of each season our price ends in \$x.x3 (the highest such price not above the chosen one, ≤ 10 cents lower) | `MIRROR_CENTS = 0.03`, `MIRROR_SIGN_DAYS = 8` |
+| 2 | ≥ 90% of ≥ 5 rival prices on those days ending in \$x.x3 (days on which the rival posted our price of the day before are skipped, so copiers do not count) latches "mirror" for the match | `MIRROR_PRICING = True`, `MIRROR_MIN_CHECKS = 5`, `MIRROR_SHARE = 0.9` |
+| 3 | Against a mirror: post the matched-price DP price (as against a copier) and take the lower of it and the rival's price if the rival is at most \$5 below; 3 days more than \$5 below end it for the season, 2 such seasons in a row unlatch it; no cooperative offer and no follower logic | `MIRROR_ACCEPT = 5.0`, `MIRROR_PATIENCE = 3`, `MIRROR_UNLATCH_SEASONS = 2` |
+| 4 | Follower: on days after we changed our price, the rival moved and landed \$0.90–\$3.10 below our new price on ≥ 35% of ≥ 40 such days over the match. The DP then prices with rival = our price + the median gap (it was `LEADER_PRICING`, off, for the reaction model), and the low floor and cooperation treat it as a follower | `FOLLOW_PRICING = True`, `FOLLOW_GAP = (-3.1, -0.9)`, `FOLLOW_MIN_CHECKS = 40`, `FOLLOW_SHARE = 0.35` |
+
+Tested and rejected: mirror by behaviour (rival within \$1 of our price on ≥ 85% of 100 days): our own accounts reach 69–98%, other rivals up to 83%, and short stretches of matching happen in most matches; in the test bed −0.50% on data/v7. Signing every day: in thin markets a few cents changed the learning path (test bed −0.5%). Follower over a 20-day window: flagged 21 of 114 logged matches by chance (−6.7% in QJUrrM).
+
+### 28.3 Results (v7.1 vs v7.0)
+
+| Check | Change | Better / worse |
+| :--- | :---: | :---: |
+| self-play on v7 markets, v7.1 vs itself compared with v7.0 vs itself (5 markets, 20 seasons, 2 seeds) | +10.9% | 3 / 2 |
+| ... MqQ6B6 market (the \$18 war) | +62.6% | |
+| scripted undercutter (\$2 below our price of yesterday), 4 v7 markets, 15 seasons | +22.5% | 3 / 1 |
+| self-play, v7.1 vs itself compared with v7.0 vs itself (9 markets, 30 seasons) | +4.8% | 4 / 5 |
+| self-play, v7.1 against v7.0 head to head (9 markets) | -0.39% | |
+| simulated classmate rivals (42 rivals, 1 seed) | -0.07% | 1 / 3 |
+| simulated rivals, low-price markets (41 rivals, 1 seed) | +0.36% | 12 / 6 |
+| bots fitted to the two followers in the logs (3tAJfD, 36xQfo) | 0.00% | 0 / 0 |
+| test bed, data/v7, 100 seasons (54 matches) | -0.14% | 4 / 3 |
+| ... without 43FGLC (logged rival replayed as a copier, really our own account) and ECnocs (\$29 a season) | +0.04% | |
+| test bed, data/v6.9, 100 seasons (60 matches) | -0.04% | 3 / 3 |
+
+The test bed replays the rival's logged prices, so it cannot show either fix: a replayed copy of us or follower does not react to our new price. Its worst match is 3tAJfD (−9.5%): a real follower in the logs (42% of our moves) whose replay does not follow. The gains come from simulations with rivals that react; the scripted undercutter is a test bot, not a rival seen in the logs (the logged "\$1–\$3 below us" rivals did not react, §28.1).
+
+### 28.4 Files
+
+`duopoly.py` (v7.1), `analytics/experiments/duopoly_v70.py` (previous version), `analytics/experiments/bot_undercut.py` (scripted follower for tests), `tests/test_v71_mirror_follower.py` (9 tests), `analytics/review_v69/replay_match.py` (replays a logged match with the real history).
+
