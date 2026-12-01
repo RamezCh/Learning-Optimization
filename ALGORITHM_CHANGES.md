@@ -1371,5 +1371,5 @@ The test bed replays the rival's logged prices, so it cannot show either fix: a 
 
 ### 28.4 Files
 
-`duopoly.py` (v7.1), `analytics/experiments/duopoly_v70.py` (previous version), `analytics/experiments/bot_undercut.py` (scripted follower for tests), `tests/test_v71_mirror_follower.py` (9 tests), `analytics/review_v69/replay_match.py` (replays a logged match with the real history).
+`duopoly.py` (v7.1), `analytics/experiments/duopoly_v70.py` (previous version), `analytics/experiments/bot_undercut.py` (scripted follower for tests), `tests/test_v71_mirror_follower.py` (9 tests), `analytics/review_v69/replay_match.py` (replays a logged match with the real history), `analytics/review_v71/` (evaluation script, scans, results).
 
