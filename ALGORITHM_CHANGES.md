@@ -1404,5 +1404,41 @@ Worse matches on data/v7: 43FGLC (AirborneToday_4 side, −12.5%), 3QsRKp (−10
 
 ### 29.4 Files
 
-`duopoly.py` (v7.2), `tests/test_v71_mirror_follower.py` (13 tests), `analytics/oracle.py` (`--match`, `o2_floor1`).
+`duopoly.py` (v7.2), `tests/test_v71_mirror_follower.py` (12 tests), `analytics/oracle.py` (`--match`, `o2_floor1`).
+
+## 30. v7.3: Test Whether the Rival Reacts to Our Price, No Rule for Copies of Ourselves
+
+### 30.1 Why
+
+The v7.1–v7.2 mirror rule recognised our own accounts by a price signature. It only works against ourselves and depends on how the server stores prices. v7.3 removes it, and the \$1–\$3 follower rule, and asks the same question of every rival: does its price move with ours, and by how much?
+
+### 30.2 Changes
+
+| # | Change | Flag |
+| :---: | :--- | :--- |
+| 1 | Removed: price signature, mirror pricing, explicit follower checks (v7.1–v7.2) | |
+| 2 | After each season, on the last 10 seasons: deviations from each side's median day profile, least squares $y_t = c_1 y_{t-1} + c_2 y_{t-2} + b\,x_{t-1}$ ($y$ rival, $x$ us). The rival's own lags absorb our reaction to it. Long-run response $s = b/(1-c_1-c_2)$ in [0, 1] | `REACT_TEST = True`, `REACT_SEASONS = 10` |
+| 3 | Used only if $t(b) \ge 4$ and $s \ge 0.2$ in the fits after each of the last two seasons, with our own price varied (sd ≥ \$1); $s$ = mean of the two | `REACT_MIN_T = 4.0`, `REACT_MIN_S = 0.2`, `REACT_MIN_X_SD = 1.0` |
+| 4 | Then the DP and today's price use rival(p, day) = forecast(day) + s · (p − our typical price(day)), within the rival's observed range | (code: `_rival_response`, `_dp_values`) |
+| 5 | Kept from v7.2: the copier DP price is not lifted to \$25 | |
+
+Tested and rejected: last 3 seasons only (after a war at the floor our price no longer varies, nothing to learn: undercutter −12%), one significant fit instead of two, letting the test lift the \$5 floor (hrDkfA: a spurious flag priced \$18 in a \$6–\$12 market and sold nothing that season, −32%), t ≥ 3 without the second rival lag (flagged 80 of 135 logged matches).
+
+### 30.3 Results (v7.3 vs v7.2; v7.0 for the rivals that react)
+
+| Check | v7.3 vs v7.2 | v7.3 vs v7.0 |
+| :--- | :---: | :---: |
+| self-play, two copies, 5 v7 markets (20 seasons, 2 seeds) | −2.8% | +9.3% (MqQ6B6 +53%) |
+| scripted undercutter (\$2 below our price of yesterday), 4 markets | −3.7% | +22.1% |
+| simulated classmate rivals (42 rivals, 1 seed) | +1.78% (9 / 3) | |
+| simulated rivals, low-price markets (41 rivals, 1 seed) | −0.79% (7 / 11) | |
+| test bed data/v7.1 (21 matches) | −0.47% | |
+| test bed data/v7 (54 matches) | −0.17% | |
+| test bed data/v6.9 (60 matches) | −0.45% | |
+
+The test bed replays logged rival prices, which cannot react to our new price: a reaction-aware price can only look slightly worse there. Overall v7.3 is close to v7.2 without a rule that only works against ourselves.
+
+### 30.4 Files
+
+`duopoly.py` (v7.3), `analytics/experiments/duopoly_v72.py` (previous version), `tests/test_v73_reaction.py` (8 tests; replaces `tests/test_v71_mirror_follower.py`).
 
