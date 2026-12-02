@@ -12,6 +12,7 @@ For every match and season, with the match's fitted demand model (the test bed's
      seasons of the match) but not this season's deviations. Its prices are fixed by the DP on the typical
      path and then evaluated on the actual path. This is what a perfect learner with v6.6's design could get.
   O1_floor1: O1 with prices from $1 (what the $18 floor costs, inside the model).
+  O2_floor1: O2 with prices from $1 (our algorithm may go down to $5, so this is the fair yardstick in dead markets).
 
 Copiers (rival copies our previous price) are evaluated with the rival's price = our price.
 
@@ -98,13 +99,15 @@ def _one(args):
     typical = np.nanmedian(np.where(R < 200, R, np.nan), axis=0)
     typical = pd.Series(typical).ffill().bfill().fillna(1000.0).values
     V_typ, POL_typ = dp_solve(theta, typical, GRID, copier)
+    _, POL_typf = dp_solve(theta, typical, GRID_FLOOR1, copier)
     rows, days = [], []
     for s in range(P.shape[0]):
         V1, POL1 = dp_solve(theta, R[s], GRID, copier)
         V1f, _ = dp_solve(theta, R[s], GRID_FLOOR1, copier)
         o2 = dp_evaluate(theta, R[s], POL_typ, copier)
+        o2f = dp_evaluate(theta, R[s], POL_typf, copier)
         actual = float(np.dot(np.where(P[s] < 120, P[s], 0.0), D[s]))
-        rows.append(dict(key=key, season=s + 1, actual=actual, o1=float(V1[1][S]), o2=o2, o1_floor1=float(V1f[1][S]),
+        rows.append(dict(key=key, season=s + 1, actual=actual, o1=float(V1[1][S]), o2=o2, o1_floor1=float(V1f[1][S]), o2_floor1=o2f,
                          sold=int(D[s].sum())))
         left = S - np.r_[0, np.cumsum(D[s])[:-1]]
         for t in range(T):
@@ -120,15 +123,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="v6.6")
     ap.add_argument("--procs", type=int, default=os.cpu_count() or 2)
+    ap.add_argument("--match", default="", help="only keys containing this text; output gets a suffix")
     a = ap.parse_args()
     tb.set_data(a.data)
     fits = json.load(open(tb.FITS))
     with Pool(a.procs) as pool:
-        out = pool.map(_one, [(k, fits[k], a.data) for k in sorted(fits)], chunksize=1)
+        out = pool.map(_one, [(k, fits[k], a.data) for k in sorted(fits) if a.match in k], chunksize=1)
     seasons = pd.concat([o[0] for o in out])
     days = pd.concat([o[1] for o in out])
-    seasons.to_csv(os.path.join(ROOT, "analytics", f"oracle_{a.data}.csv"), index=False)
-    days.to_csv(os.path.join(ROOT, "analytics", f"oracle_days_{a.data}.csv.gz"), index=False, compression="gzip")
+    seasons.to_csv(os.path.join(ROOT, "analytics", f"oracle_{a.data}{'_' + a.match.split('.')[0] if a.match else ''}.csv"), index=False)
+    days.to_csv(os.path.join(ROOT, "analytics", f"oracle_days_{a.data}{'_' + a.match.split('.')[0] if a.match else ''}.csv.gz"), index=False, compression="gzip")
     tot = seasons[["actual", "o1", "o2", "o1_floor1"]].sum()
     print(f"{a.data}: actual / O1 = {tot.actual / tot.o1:.3f}, actual / O2 = {tot.actual / tot.o2:.3f}, "
           f"O2 / O1 = {tot.o2 / tot.o1:.3f}, O1(floor $1) / O1 = {tot.o1_floor1 / tot.o1:.3f}")

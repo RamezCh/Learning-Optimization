@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.1).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.2).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -145,13 +145,14 @@ Architectural Overview:
       choice model with the roles swapped; a factor rho, calibrated on the rival's past sell-out days, corrects
       their scale. P(rival still selling on day d) = PoissonCDF(79; past + rho * expected later sales) /
       PoissonCDF(79; past) replaces the historical sell-out share in the DP once 2 sell-outs were seen.
-14. A copy of ourselves and undercutting followers (v7.1, from the data/v7 tournament):
+14. A copy of ourselves and undercutting followers (v7.1, from the data/v7 tournament; v7.2 signature):
    a. Mirror (MIRROR_*): two copies of this algorithm post nearly the same price on the same day. The copier check
       (rival today = our price yesterday, on days we moved) never fired, both copies saw half the sales, read a weak
       market and sat at $18 (MqQ6B6: 55% of the oracle, 70% of days at $18). Behaviour cannot tell a copy of us from
       other rivals (prices within $1 on 69-98% of days for our own accounts, up to 83% for others), so on the first 8 days of
-      each season our price ends in $x.x3 (the highest such price not above the chosen one, <= 10 cents lower). >= 90%
-      of >= 5 rival prices on those days ending in $x.x3 latches "mirror" for the match (days on which the rival posted
+      each season our price ends in $x.70 (the highest such price not above the chosen one, <= $1 lower; v7.1 used
+      $x.x3, lost because the server keeps one decimal). >= 90%
+      of >= 5 rival prices on those days ending in $x.70 latches "mirror" for the match (days on which the rival posted
       our price of the day before are skipped: a copier would carry the signature too). Signing only 8 days a season
       keeps the test bed unchanged: signing every day moved thin markets by up to 15% through the learning path. Then both copies post
       the matched-price DP price (as against a copier) and take the lower of it and the rival's price, so two
@@ -162,6 +163,8 @@ Architectural Overview:
       those rivals were cheap bots at $15-$17 below our $18 floor, their price did not react to ours); the DP then prices with the rival at our price minus its median gap (rival = p + gap),
       and the low floor and cooperation treat it as a follower. The reaction model missed these rivals: it is only
       kept when it beats "same price as yesterday", and a follower of a steady price is steady too.
+   c. v7.2 (data/v7.1): the copier and mirror DP prices are no longer lifted to $25 by the clamp (3FJLpg: 42% of the
+      oracle against a copier where buyers pay ~$17; half the days at $25 sold 0.01 seats a day).
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -311,6 +314,7 @@ def p(
     Adheres strictly to Clean Code Single Responsibility and Step-down Rules.
     """
     state = _initialize_or_get_state(information_dump, current_selling_season)
+    state["dp_price_today"] = False
     period = selling_period_in_current_season
 
     # 1. Season Boundary Transition & Online Model Refitting
@@ -389,7 +393,7 @@ def p(
     # 7. Safety Bounds & State Persistence
     final_price = _clamp_price(raw_price, state)
     if period <= MIRROR_SIGN_DAYS:
-        final_price = _sign_price(final_price)
+        final_price = _sign_price(final_price, _price_floor(state))
     _persist_decision(final_price, state)
 
     return final_price, state
@@ -1166,6 +1170,7 @@ def _calculate_revenue_max_price(period: int, rival_price: float, state: Dict[st
             if (COPIER_DITHER and exact and state.get("copier_seasons", 0) < COPIER_DITHER_SEASONS and period % 7 == 3
                     and period < TOTAL_SELLING_PERIODS - 5):
                 offset += COPIER_DITHER
+            state["dp_price_today"] = True     # v7.2: a DP price; the $25 clamp must not lift it
             return float(np.clip(_dp_copier_price(period, state) + offset, COPIER_PRICE_RANGE[0], COPIER_PRICE_MAX))
         hold = state.get("copier_hold")
         if hold is None:
@@ -1308,8 +1313,10 @@ def _clamp_price(price: float, state: Optional[Dict[str, Any]] = None) -> float:
     )
     if state and _is_unconstrained(state) and not _rival_is_copier(state):
         min_p = min(min_p, _price_floor(state))
-    if state and state.get("dp_active", False):
+    if state and (state.get("dp_active", False) or state.get("dp_price_today", False)):
         min_p = min(min_p, _price_floor(state))      # v7.0: the DP searches floor-$100; do not lift its price to $25
+        # v7.2: also the copier and mirror DP prices (data/v7.1, 3FJLpg: against a copier in a market where buyers pay
+        # about $17, the $25 clamp lifted the copier DP's $18 on half the days: 0.01 seats a day at $25, 0.61 at $18)
     return float(np.clip(price, min_p, MAX_PRICE))
 
 
@@ -1533,11 +1540,12 @@ COOP_MIN_FOLLOW = 0.3          # ... only against a rival that follows our price
 # v7.1: a copy of ourselves (mirror) and undercutting followers
 # -----------------------------------------------------------------------------
 MIRROR_PRICING = True          # v7.1: detect a copy of this algorithm and hold the matched-price DP price
-MIRROR_CENTS = 0.03            # ... on the first 8 days of a season our prices end in $x.x3 ...
+MIRROR_TENTHS = 0.7            # ... on the first 8 days of a season our prices end in $x.70 (v7.2: the server keeps
+                               #     one decimal, so the v7.1 signature $x.x3 arrived as $x.x and was never seen) ...
 MIRROR_SIGN_DAYS = 8
 MIRROR_WINDOW = 30             # ... rival prices on those days kept for the check (not copies of our price the day before)
 MIRROR_MIN_CHECKS = 5
-MIRROR_SHARE = 0.9             # ... >= 90% of them end in $x.x3: another copy of this algorithm (by chance: 1 in 10 a day)
+MIRROR_SHARE = 0.9             # ... >= 90% of them end in $x.70: another copy of this algorithm (by chance: 1 in 10 a day)
 MIRROR_ACCEPT = 5.0            # ... a rival up to $5 below our offer is matched, further below counts as undercutting
 MIRROR_PATIENCE = 3            # ... undercut days before mirror pricing stops for the season
 MIRROR_UNLATCH_SEASONS = 2     # ... broken in this many seasons in a row: no longer treated as a mirror
@@ -1550,7 +1558,7 @@ FOLLOW_SHARE = 0.35            #     flagged 21 of 114 logged matches, real foll
 
 def _update_mirror_and_follower_checks(period, prices_history, state):
     """
-    Mirror: does the rival's price on the first 8 days of the season carry our signature (cents $x.x3)? Behaviour alone could not tell a copy of us
+    Mirror: does the rival's price on the first 8 days of the season carry our signature (ending in $x.70)? Behaviour alone could not tell a copy of us
     from other rivals: in data/v6.9-v7 our own accounts posted a price within $1 of each other on 69-98% of days,
     other rivals on up to 83%, and short stretches of matching happened in most matches.
     Follower: we changed our price the day before yesterday; did the rival move to $1-$3 below it yesterday?
@@ -1583,18 +1591,21 @@ def _update_mirror_and_follower_checks(period, prices_history, state):
             del gaps[:-FOLLOW_GAPS_KEPT]
 
 
-def _sign_price(price: float) -> float:
-    """v7.1: the highest price ending in $x.x3 that is not above the chosen price (at most 10 cents lower), so other
-    copies of this algorithm can recognise us. Never rounded up: in steep markets a few cents above a rival's round
-    price cost sales. Sold-out and out-of-range prices are left alone."""
+def _sign_price(price: float, floor: float = 0.0) -> float:
+    """The highest price ending in $x.70 that is not above the chosen price (at most $1 lower), so other copies of this
+    algorithm can recognise us (v7.2; v7.1 used $x.x3, but the server keeps one decimal). Never rounded up: a price
+    just above a rival's round price costs sales, except to stay at or above the floor. Sold-out and out-of-range
+    prices are left alone."""
     if not MIRROR_PRICING or price >= TERMINAL_SOLDOUT_PRICE - 1.0 or price < 1.0:
         return price
-    return float(np.floor((price - MIRROR_CENTS) * 10.0 + 1e-9) / 10.0 + MIRROR_CENTS) if price < MAX_PRICE else price
+    if price >= MAX_PRICE:
+        return price
+    signed = float(np.floor(price - MIRROR_TENTHS + 1e-9) + MIRROR_TENTHS)
+    return signed if signed >= floor - 1e-9 else signed + 1.0      # never below the floor ($18 -> $18.70)
 
 
 def _is_signed(price: float) -> bool:
-    cents = round(float(price) * 100.0) % 10
-    return cents == round(MIRROR_CENTS * 100.0)
+    return abs(float(price) - (np.floor(float(price)) + MIRROR_TENTHS)) < 0.005
 
 
 def _explicit_follower(state):
@@ -1637,6 +1648,7 @@ def _mirror_price(period, state):
             target = min(target, rival)
     state["mirror_last_day"] = period
     state["mirror_on_today"] = True
+    state["dp_price_today"] = True
     state["mirror_tried"] = True
     return target
 

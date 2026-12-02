@@ -1373,3 +1373,36 @@ The test bed replays the rival's logged prices, so it cannot show either fix: a 
 
 `duopoly.py` (v7.1), `analytics/experiments/duopoly_v70.py` (previous version), `analytics/experiments/bot_undercut.py` (scripted follower for tests), `tests/test_v71_mirror_follower.py` (9 tests), `analytics/review_v69/replay_match.py` (replays a logged match with the real history), `analytics/review_v71/` (evaluation script, scans, results).
 
+## 29. v7.2: A Signature That Survives the Server, No \$25 Clamp Against Copiers (`data/v7.1`)
+
+### 29.1 What the v7.1 run showed
+
+- Three files, 21 matches × 100 seasons; DeftDalmatian_4: 89.6% of the perfect-information DP with prices from \$1 (93.1% of the fair DP). No two of our accounts met.
+- **The v7.1 signature never arrived.** The server stores prices to one decimal: our day-1 \$45.93 is logged as \$45.9, \$17.93 as \$17.9. A rival copy of v7.1 would never see \$x.x3, so mirror detection could not fire.
+- **Against a copier in a cheap market the \$25 clamp lifted the copier DP's price.** 3FJLpg (copier FlashyInchworm, fitted willingness to pay \$17): 50% of days at \$25 selling 0.01 seats a day, 50% at \$18 selling 0.61; 42% of the oracle. Replaying the logged match through v7.1 reproduces every logged price; v7.2 posts \$18 on those days. The clamp only stepped aside for the main DP (`dp_active`), not for the copier and mirror DP prices.
+- **Oracle yardstick:** the \$18-floor oracle earns less than we do in dead markets where our floor is \$5 (JF8QbF: \$302 vs \$26,094), so evaluations now use the oracle with prices from \$1 (`o1_floor1`, and the new `o2_floor1` in `analytics/oracle.py`).
+
+### 29.2 Changes
+
+| # | Change | Flag |
+| :---: | :--- | :--- |
+| 1 | Signature on days 1–8: the highest price ending in \$x.70 not above the chosen one (≤ \$1 lower), but never below the floor (\$18 → \$18.70) | `MIRROR_TENTHS = 0.7` |
+| 2 | The \$25 clamp no longer lifts the copier DP and mirror prices | `state["dp_price_today"]` |
+
+### 29.3 Results (v7.2 vs v7.1, test bed with the same buyers)
+
+| Check | Change | Better / worse |
+| :--- | :---: | :---: |
+| data/v7.1, 100 seasons (21 matches) | +1.76% | 2 / 0 |
+| ... 3FJLpg (copier) | +90.1% | |
+| data/v7, 100 seasons (54 matches) | +1.52% | 7 / 3 |
+| ... vaBm78 (replayed as a copier, both files) | +86% / +89% | |
+| data/v6.9, 100 seasons (60 matches) | -0.00% | 3 / 8 |
+| self-play on v7 markets, v7.2 vs itself (5 markets, 20 seasons, 2 seeds) compared with v7.0 vs itself | +12.4% | |
+
+Worse matches on data/v7: 43FGLC (AirborneToday_4 side, −12.5%), 3QsRKp (−10.8%), 4VzPnr (−8.5%), thin markets where up to \$1 lower prices on days 1–8 change the learning path.
+
+### 29.4 Files
+
+`duopoly.py` (v7.2), `tests/test_v71_mirror_follower.py` (13 tests), `analytics/oracle.py` (`--match`, `o2_floor1`).
+

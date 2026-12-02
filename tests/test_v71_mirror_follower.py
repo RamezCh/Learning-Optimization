@@ -29,14 +29,14 @@ def test_flags():
 def test_prices_are_signed_and_barely_move():
     for p in (18.0, 23.47, 41.96, 64.0, 99.2):
         q = duopoly._sign_price(p)
-        assert duopoly._is_signed(q) and 0.0 <= p - q < 0.1001
+        assert duopoly._is_signed(q) and 0.0 <= p - q < 1.0001 and round(q, 1) == q
     assert duopoly._sign_price(duopoly.TERMINAL_SOLDOUT_PRICE) == duopoly.TERMINAL_SOLDOUT_PRICE
     assert duopoly._sign_price(100.0) == 100.0
 
 
 def test_signed_rival_latches_mirror():
     own = [duopoly._sign_price(p) for p in np.linspace(46, 24, 30)]
-    riv = [duopoly._sign_price(p + 0.6) for p in np.linspace(46, 24, 30)]
+    riv = [duopoly._sign_price(p + 2.0) for p in np.linspace(46, 24, 30)]
     s = _state(); _feed(s, own, riv)
     assert s["mirror_latched"]
     assert duopoly._explicit_follower(s) is None
@@ -44,7 +44,7 @@ def test_signed_rival_latches_mirror():
 
 def test_matching_but_unsigned_rival_is_not_a_mirror():
     own = [duopoly._sign_price(p) for p in np.linspace(46, 24, 60)]
-    riv = [round(p, 1) for p in own]                       # same price, other cents
+    riv = [p + 0.1 for p in own]                           # same price level, other tenths
     s = _state(); _feed(s, own, riv)
     assert not s.get("mirror_latched", False)
 
@@ -92,3 +92,22 @@ def test_mirror_stops_after_three_undercut_days():
     duopoly._close_mirror_season(s); s["mirror_tried"] = True; s["mirror_broken"] = True
     duopoly._close_mirror_season(s)
     assert not s["mirror_latched"]
+
+
+def test_signature_survives_one_decimal():
+    for p in (18.0, 23.47, 45.93, 64.0):
+        q = duopoly._sign_price(p)
+        assert duopoly._is_signed(float(f"{q:.1f}"))      # the server keeps one decimal
+
+
+def test_signature_never_below_the_floor():
+    assert duopoly._sign_price(18.0, 18.0) == 18.7
+    assert duopoly._sign_price(5.0, 5.0) == 5.7
+    assert duopoly._sign_price(45.93, 18.0) == 45.7
+
+
+def test_copier_dp_price_not_lifted_to_25():
+    s = _state(dp_active=False, detected_low_demand=False, consecutive_low_sales=0, dp_price_today=True)
+    assert duopoly._clamp_price(18.0, s) == 18.0
+    s["dp_price_today"] = False
+    assert duopoly._clamp_price(18.0, s) == duopoly.MIN_PRICE
