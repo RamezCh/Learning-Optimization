@@ -3,7 +3,7 @@ analytics/generality_v67.py
 ---------------------------
 Collects the generality checks of v6.7 into analytics/v67_generality.json (read by write_evaluation_md.py):
   1. per rival bot and leave-one-rival-out (analytics/per_rival_v67.py -> analytics/v67_per_rival.csv)
-  2. imperfect copiers: test bed with --copier-mode lag2 / noise / partial on all copier matches (analytics/copier_modes/cop*_<mode>.csv)
+  2. imperfect copiers: test bed with --copier-mode lag2 / noise / partial on all copier matches (analytics/evaluations/copier_modes/cop*_<mode>.csv)
   3. data/v6.4, the 8 files not used for any decision (208 matches x 10 seasons, analytics/v67_testbed_v64rest.csv)
 In these files duopoly.py is v6.7 and duopoly_v66.py is v6.6.
 """
@@ -35,7 +35,7 @@ out["per_rival"] = dict(rivals=int(len(g)), matches=int(g.matches.sum()), better
                         copier_bots=int((g.type == "copier").sum()))
 out["copier_modes"] = {}
 for mode in ("lag2", "noise", "partial"):
-    out["copier_modes"][mode] = {d: cmp(pd.read_csv(os.path.join(ROOT, "analytics", "copier_modes", f"cop{d}_{mode}.csv"))) for d in ("66", "65")}
+    out["copier_modes"][mode] = {d: cmp(pd.read_csv(os.path.join(ROOT, "analytics", "evaluations", "copier_modes", f"cop{d}_{mode}.csv"))) for d in ("66", "65")}
 out["copier_modes"]["perfect"] = {"66": None, "65": None}
 p = os.path.join(ROOT, "analytics", "v67_testbed_v64rest.csv")
 if os.path.exists(p):

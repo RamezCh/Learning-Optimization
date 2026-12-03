@@ -410,7 +410,7 @@ flowchart TD
 | **11. Learning approach (v6.6)** | (a) Rival forecast: median rival price per day of the season over the last 10 seasons (profile), AR(1) factor φ, and $r_t = a + c\,r_{t-1} + b\,p_{t-1}$ fitted by least absolute deviations as a **linear programme** (used only if it beats "same price as yesterday" by 30%). (b) The **dynamic programme** of component 10 uses the forecast path $r_d = \text{profile}_d + \varphi^{d-t}(r_t - \text{profile}_t)$ instead of one held price. (c) Today's price: $\max_p E[p\min(D,s) + V(t+1,s-\min(D,s))]$ by a bounded scalar solver every day (**nonlinear programme**). (d) Days with a sold-out rival are left out of the demand data. (e) First choice-model fit on day 50 of season 1. | v6.5's DP assumed a flat rival: \$7.69 error per day for the rest of the season vs \$4.41 for the path. Test bed built from `data/v6.5`: +4.4% revenue over 90 matches (56 better / 1 worse), +3.0% on the matches the test bed reproduces within ±10%; no gain on the old simulator. Details and limits: [`EVALUATION.md`](EVALUATION.md). |
 | **12. DP for monopoly days and copiers, pricing under rival uncertainty (v6.7)** | (a) Rival sold out: DP with no rival, capped at the hand-made monopoly price. (b) Copier: DP with rival price = ours while the fitted willingness-to-pay midpoint $m \le \$150$, else the copier search, now ranked by whole-season revenue. (c) $m \le \$150$ in the choice-model fit. (d) Today's price maximises expected revenue over the rival forecast plus its last 60 forecast errors. | Found in the v6.6 logs with an oracle (perfect-information DP) and in a replay of data/v6.4. Test bed: +2.82% on data/v6.6 (15 better / 3 worse), +3.83% on data/v6.5, +6.00% on a data/v6.4 file; old simulator +1.7%. [`EVALUATION.md`](EVALUATION.md). |
 | **13. Rivals that react to us (v6.8)** | (a) A day on which we held our price and the rival posted a different one counts against "copier", so a false copier flag clears. (b) Copier DP price up to \$80 (was \$60). (c) Cooperative offer: with evidence of a price war (rival follows us, both at the floor last season, or cooperation held), each season starts at the matched-price DP price, matches a rival between halfway and the offer, and returns to the best reply after 3 undercut days; kept only while it earns at least as much as best-reply seasons. | data/v6.7: 16 of 28 match-files where our accounts met sat at \$18 for ~100 seasons; two false copier flags held us at \$60. Self-play (simulator reproduces the logged self-play matches to −0.7%): +15.1%, floor-war markets +9% to +107%; test bed with logged rivals +0.02% / −0.05% / −0.01% on data/v6.7 / v6.6 / v6.5. Leader pricing on the rival's reaction model was tested and not adopted. [`EVALUATION.md`](EVALUATION.md). |
-| **14. Selling out and copier learning (v6.9)** | (a) The DP uses the share of seasons the rival is still selling on each day, so it saves seats for the days after the rival sells out. (b) The monopoly DP price is no longer capped at the hand price. (c) Against an exact copier (≥ 95% copies), one day a week in the first 15 copier seasons the price goes up \$8 so the demand model keeps learning. (d) The dry-day discount stops at \$6, so thin markets are not trapped at \$18 ([`REVIEW_v6.8.md`](REVIEW_v6.8.md)). | data/v6.8: sell-out rate (70%) equal to the perfect-information DP's (72%), but 2.8 days sold out per season vs 1.5; 9n9X3H priced \$33–\$36 where the optimum is \$46–\$52. v6.9 vs v6.8: +0.49% / +0.62% / +0.95% / +0.12% / +0.73% on data/v6.7 days 3–4 / v6.8 / v6.7 / v6.6 / v6.5, +0.70% on 208 unseen matches, +1.11% in copier matches. [`EVALUATION_v6.9.md`](EVALUATION_v6.9.md) Part A. |
+| **14. Selling out and copier learning (v6.9)** | (a) The DP uses the share of seasons the rival is still selling on each day, so it saves seats for the days after the rival sells out. (b) The monopoly DP price is no longer capped at the hand price. (c) Against an exact copier (≥ 95% copies), one day a week in the first 15 copier seasons the price goes up \$8 so the demand model keeps learning. (d) The dry-day discount stops at \$6, so thin markets are not trapped at \$18 ([`REVIEW_v6.8.md`](analytics/evaluations/reports/REVIEW_v6.8.md)). | data/v6.8: sell-out rate (70%) equal to the perfect-information DP's (72%), but 2.8 days sold out per season vs 1.5; 9n9X3H priced \$33–\$36 where the optimum is \$46–\$52. v6.9 vs v6.8: +0.49% / +0.62% / +0.95% / +0.12% / +0.73% on data/v6.7 days 3–4 / v6.8 / v6.7 / v6.6 / v6.5, +0.70% on 208 unseen matches, +1.11% in copier matches. [`EVALUATION_v6.9.md`](analytics/evaluations/reports/EVALUATION_v6.9.md) Part A. |
 | **15. The DP decides, a lower floor, the rival's remaining seats (v7.0)** | (a) The \$58 hold against an \$18 dumper only before the demand model is fitted; the \$25 clamp no longer lifts the DP's price. (b) Floor \$5 instead of \$18 where the fitted willingness to pay $m < \$25$, unless the rival follows our price. (c) The DP's P(rival still selling on day d) = PoissonCDF(79; past + ρ·expected later sales) / PoissonCDF(79; past), with the rival's expected sales from the choice model (roles swapped) and ρ calibrated on its past sell-out days. | data/v6.9: the 10 weakest matches held 67% of the gap to the perfect-information DP; hand rules held \$58 / \$25 where the DP chose otherwise, and 32 of 300 match-files in data/v6.7–v6.9 sold < 3 seats a season at \$18 while the rival sold at \$0.50–\$15. v7.0 vs v6.9: +1.46% on data/v6.9 (+0.74% without near-dead markets), +0.45% / +0.92% / +1.05% / +0.83% / +0.58% / +1.08% on data/v6.8 / v6.7 days 3–4 / v6.7 / v6.6 / v6.5 / v6.4 unseen; copier matches flat. [`EVALUATION.md`](EVALUATION.md) Part A. |
 | **16. A copy of ourselves and undercutting followers (v7.1)** | (a) On the first 8 days of a season our price ends in \$x.x3 (≤ 10 cents lower); ≥ 90% of ≥ 5 rival prices on those days ending in \$x.x3 marks the rival as a copy of us. Against it: the matched-price DP price, matched down to the rival's if at most \$5 below; 3 undercut days end it for the season. (b) A rival that moves to \$1–\$3 below our new price the day after we move (≥ 35% of ≥ 40 such days): the DP prices with rival = our price + its usual gap. | data/v7: two of our own accounts pushed each other to \$18 (MqQ6B6: 55% of the perfect-information DP); the copier check (our price of yesterday) never fired because copies move on the same day. v7.1 vs v7.0: self-play on v7 markets +10.9% (MqQ6B6 +62.6%), scripted undercutter +22.5%, 9-market self-play +4.8%; simulated rivals −0.07% / +0.36%; test bed −0.14% / −0.04% on data/v7 / v6.9 (it cannot show either fix). [`ALGORITHM_CHANGES.md`](ALGORITHM_CHANGES.md) §28. |
 
@@ -553,7 +553,7 @@ The v6.6 tournaments were analysed with an oracle that knows each match's demand
 
 ![v6.7 test bed results](imgs/v67_testbed_results.png)
 
-Prediction vs reality for the v6.6 evaluation, oracle efficiency and all with/without tables: [`EVALUATION_v6.7.md`](EVALUATION_v6.7.md); change log: ALGORITHM_CHANGES §24.
+Prediction vs reality for the v6.6 evaluation, oracle efficiency and all with/without tables: [`EVALUATION_v6.7.md`](analytics/evaluations/reports/EVALUATION_v6.7.md); change log: ALGORITHM_CHANGES §24.
 
 ### 4.11 v6.8: rivals that react to us
 
@@ -561,7 +561,7 @@ In the v6.7 tournaments (`data/v6.7`) the sell-out rate (36%) matched the perfec
 
 ![v6.8 self-play](imgs/v68_selfplay.png)
 
-Evaluation: [`EVALUATION_v6.8.md`](EVALUATION_v6.8.md); change log: ALGORITHM_CHANGES §25.
+Evaluation: [`EVALUATION_v6.8.md`](analytics/evaluations/reports/EVALUATION_v6.8.md); change log: ALGORITHM_CHANGES §25.
 
 ### 4.12 v6.9: selling out and copier learning
 
@@ -569,7 +569,7 @@ In the v6.8 tournament (`data/v6.8`, rich markets) we sold out as often as the o
 
 ![v6.9 vs v6.8](imgs/v69_results.png)
 
-Evaluation: [`EVALUATION_v6.9.md`](EVALUATION_v6.9.md) Part A; change log: ALGORITHM_CHANGES §26.
+Evaluation: [`EVALUATION_v6.9.md`](analytics/evaluations/reports/EVALUATION_v6.9.md) Part A; change log: ALGORITHM_CHANGES §26.
 
 ### 4.13 v7.0: the DP decides, a lower floor and the rival's remaining seats
 
@@ -584,6 +584,18 @@ In the v7 tournament (`data/v7`) two of our own accounts met and pushed each oth
 Evaluation: [`EVALUATION.md`](EVALUATION.md) Part A; change log: ALGORITHM_CHANGES §27.
 
 ## 5. Local Simulation & Submission Workflow
+
+### 5.0 Repository layout
+
+| Path | What is there |
+| :--- | :--- |
+| `duopoly.py` | The algorithm submitted to the platform (v7.3) |
+| `tests/` | Unit tests (`pytest tests`) |
+| `analytics/` | Evaluation tools: `testbed.py` (replay of logged rivals), `oracle.py`, `selfplay_markets.py`, `simulation_engine.py`, fitted demand models |
+| `analytics/experiments/` | Earlier versions and variants used as baselines |
+| `analytics/evaluations/` | Every evaluation, one folder per round, plus archived reports ([index](analytics/evaluations/README.md)) |
+| `data/` | Competition logs (not in git) |
+| `imgs/` | Figures used in the documents |
 
 ### 5.1 Verification Checklist
 

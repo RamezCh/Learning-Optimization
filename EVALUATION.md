@@ -2,7 +2,7 @@
 
 > **This file always describes the current `duopoly.py`.** Part A covers v7.0: what the latest tournament (`data/v6.9`: 3 files, 60 matches × 100 seasons, all played by v6.9) showed, what changed, and how v7.0 compares with v6.9 in every check. Part B keeps the v6.9 evaluation on `data/v6.8`, and Part C the v6.8 evaluation on `data/v6.7` (210 matches). Their findings still hold. Part C's section numbers are used for the method (oracle, test bed, self-play, ablation, situations, reaction rule).
 >
-> Archives: [`EVALUATION_v6.9.md`](EVALUATION_v6.9.md), [`EVALUATION_v6.8.md`](EVALUATION_v6.8.md), [`EVALUATION_v6.7.md`](EVALUATION_v6.7.md). History: [`ALGORITHM_CHANGES.md`](ALGORITHM_CHANGES.md) §27. Scripts and result tables: `analytics/review_v69/`.
+> Archives: [`EVALUATION_v6.9.md`](analytics/evaluations/reports/EVALUATION_v6.9.md), [`EVALUATION_v6.8.md`](analytics/evaluations/reports/EVALUATION_v6.8.md), [`EVALUATION_v6.7.md`](analytics/evaluations/reports/EVALUATION_v6.7.md). History: [`ALGORITHM_CHANGES.md`](ALGORITHM_CHANGES.md) §27. Scripts and result tables: `analytics/evaluations/v6.9/`.
 
 # Part A — v7.0
 
@@ -34,7 +34,7 @@
 | Share of the gap in the 10 weakest matches | 67% |
 | Season 1 (learning) | 7% of the gap, at 78% efficiency |
 
-Three findings followed from looking at the weakest matches day by day (`analytics/review_v69/sellout.py`, `analytics/oracle.py`):
+Three findings followed from looking at the weakest matches day by day (`analytics/evaluations/v6.9/sellout.py`, `analytics/oracle.py`):
 
 - **Hand rules overrode the DP.** Against a rival at \$18–\$19.50 the \$58 hold kept running after the demand model was fitted, in markets where nobody pays \$58. In hZbibw the DP chose prices below \$25 and the clamp lifted them to \$25. Both rules are older than the DP (added in v6.5) and were never switched off for it.
 - **Dead markets.** 32 of 300 match-files in data/v6.7–v6.9 sold fewer than 3 seats a season at our \$18 floor while the rival sold at \$0.50–\$15. The oracle with a \$1 floor earns 2.2% more, almost all in these markets.
@@ -108,7 +108,7 @@ The rival-seat estimate adds little in the test bed, because there the rival's p
 - **Near-dead markets.** On data/v6.9, 10 matches earned less than \$100 a season in the logs. There v7.0's test-bed revenue is up to 60 times v6.9's (44mqe7: \$7,409 vs \$126 over 100 seasons). These numbers are not trusted (see A1 caveat). Without them: **+0.74%** (50 matches), +0.53% in the 38 largest.
 - **Losing matches.** n54gfL (−4.9%, low floor, A3b); DeftDalmatian QJUrrM and ProficientCivet 79jmya (−0.4% each). On data/v6.7 days 3–4 one match loses 15% over 20 seasons.
 - **Copier matches** are flat (−0.02%): the changes do not act while the copier logic holds the price.
-- **Simulated rivals** (`analytics/review_v67/bot_eval.py`, rivals fitted to logged classmates, 30 seasons, 2 seeds): +0.66% against 42 classmate rivals (worst −0.6%). In 41 low-price markets +23.3%, worst −14.5% (46KznR, a rival that follows us down; −63.5% before the follower rule, A3b). These markets are simulated with the smooth choice model, so the same caveat as for near-dead markets applies.
+- **Simulated rivals** (`analytics/evaluations/v6.7/bot_eval.py`, rivals fitted to logged classmates, 30 seasons, 2 seeds): +0.66% against 42 classmate rivals (worst −0.6%). In 41 low-price markets +23.3%, worst −14.5% (46KznR, a rival that follows us down; −63.5% before the follower rule, A3b). These markets are simulated with the smooth choice model, so the same caveat as for near-dead markets applies.
 - **Self-play** (9 markets where our accounts met, seasons 6–30, 2 seeds): +2.07%, mostly 4RLfco (+51%); 3AbmmC −4.0% and 4FFenv −3.0%. The interval (−1.0% to +9.3%) includes zero. Head to head v7.0 earns about the same as v6.9 (+0.1%).
 
 ## A6. What to expect in the next tournament
@@ -129,7 +129,7 @@ The rival-seat estimate adds little in the test bed, because there the rival's p
 | Did v6.8 sell out too often? | **No.** It sold out in 70.2% of seasons; the perfect-information DP sells out in 72.4% of the same seasons. These are rich markets: only 7.8 seats per season went unsold. Over all 100 seasons v6.8 earned **95.0%** of the perfect-information DP and 102.2% of the fair DP. |
 | But? | We **ran out earlier** than the optimum: 2.79 days sold out per season vs 1.49, and 7.5% of seasons sold out by day 90 vs 2.7%. Most of that is in a few matches where the rival sells out first (9n9X3H: 11 days sold out vs 0.6). |
 | Why? | The DP assumed the rival keeps selling all season. In these markets the rival sold out in 50% of seasons, and after that we have the market alone. The DP did not save seats for those days: it priced \$33–\$36 where the optimum is \$46–\$52. |
-| What changed in v6.9? | (1) The DP uses the share of seasons the rival still sells on each day. (2) The monopoly price is no longer capped at the old hand price. (3) Against an **exact** copier, one day a week in the first 15 copier seasons the price goes up \$8, so the demand model can learn. (4) The dry-day discount stops at \$6 (from the parallel review of data/v6.7 days 3–4, [`REVIEW_v6.8.md`](REVIEW_v6.8.md)): a protective guard for thin markets. |
+| What changed in v6.9? | (1) The DP uses the share of seasons the rival still sells on each day. (2) The monopoly price is no longer capped at the old hand price. (3) Against an **exact** copier, one day a week in the first 15 copier seasons the price goes up \$8, so the demand model can learn. (4) The dry-day discount stops at \$6 (from the parallel review of data/v6.7 days 3–4, [`REVIEW_v6.8.md`](analytics/evaluations/reports/REVIEW_v6.8.md)): a protective guard for thin markets. |
 | Result | Better than v6.8 in every check: **+0.49%** (data/v6.7 days 3–4, 186 matches no version was tuned on), **+0.62%** (data/v6.8, 100 seasons), **+0.95%** (data/v6.7), +0.12% (v6.6), +0.73% (v6.5), **+0.70%** (208 unseen v6.4 matches), +1.11% (copier matches, 100 seasons), +0.20% against imperfect copiers, +0.30% in self-play, +1.6% against simulated classmate rivals. Seven of the ten test-bed intervals exclude zero; the v6.6 data is flat. |
 | Speed | 2.3 ms per call on average, at most 0.03 s (v6.8: same). |
 | Tested and not adopted | Removing the rules (pure DP): −4.2% on data/v6.7. A demand model with 5 blocks of 20 days, demand classes, linear regression or gradient-boosted trees: none predicts better than the current model (B4). Copier exploration by a season-revenue search, or dithering ±\$5 / ±\$8: worse than upward-only dithering (B3). |
@@ -178,7 +178,7 @@ Variants on 13 copier matches, 100 seasons (vs v6.9 without copier exploration),
 - Dithering keeps the model-based price and only feeds the model information.
 - Two copies of our own algorithm sometimes look like copiers to each other (≥ 80% copies). Against them ±\$8 probes disturbed the matched price; restricting probes to exact copiers removed that cost.
 
-**Dry-day discount cap** (`DRY_DAY_CUT_MAX = 6`, from the parallel review in [`REVIEW_v6.8.md`](REVIEW_v6.8.md)). In a market with ~0.3 buyers a day, a dry streak of 10+ days is routine. The old rule cut the price \$1 for every dry day past 7, without limit, and could trap it at the \$18 floor. Measured on top of the other v6.9 changes: −0.00% on data/v6.7 days 3–4, +0.00% on data/v6.8, +0.00% (one match +2.3%) on data/v6.7 (sample). It is a guard: it changes nothing in normal markets and stops a collapse in thin ones.
+**Dry-day discount cap** (`DRY_DAY_CUT_MAX = 6`, from the parallel review in [`REVIEW_v6.8.md`](analytics/evaluations/reports/REVIEW_v6.8.md)). In a market with ~0.3 buyers a day, a dry streak of 10+ days is routine. The old rule cut the price \$1 for every dry day past 7, without limit, and could trap it at the \$18 floor. Measured on top of the other v6.9 changes: −0.00% on data/v6.7 days 3–4, +0.00% on data/v6.8, +0.00% (one match +2.3%) on data/v6.7 (sample). It is a guard: it changes nothing in normal markets and stops a collapse in thin ones.
 
 ## B4. Could the model be simpler or better?
 
@@ -192,7 +192,7 @@ Variants on 13 copier matches, 100 seasons (vs v6.9 without copier exploration),
 
 The DP assumes the rival's prices do not depend on ours. Against a copier that is false: the DP undercuts, the copier follows, and both slide down (copier matches −22%). The market-size check catches markets where the demand model has almost nothing to learn from. In eTD75S (willingness to pay ≈ \$18, rival dumping at \$18) the algorithm without it fell back to old hand prices and posted \$58 all season. **The rules are kept.**
 
-**Other demand models.** Each was fitted on seasons 1–50 of 96 matches and scored on seasons 51–100 (472,034 days; `analytics/review_v67/demand_compare.py`):
+**Other demand models.** Each was fitted on seasons 1–50 of 96 matches and scored on seasons 51–100 (472,034 days; `analytics/evaluations/v6.7/demand_compare.py`):
 
 | Model | Pseudo-R² on unseen seasons | vs current |
 | :--- | :---: | :--- |
@@ -202,7 +202,7 @@ The DP assumes the rival's prices do not depend on ours. Against a copier that i
 | Multiple linear regression | −0.056 | Worse than the average |
 | Gradient-boosted trees (Poisson) | 0.126 | Worse in 91 of 96; says a higher price brings more sales on 8% of days |
 
-**Why the R² looks low.** We sell 0.64 seats a day on average: most days are 0 or 1, and no model can predict which. Ceiling test (`analytics/review_v67/r2_ceiling.py`): take each fitted model as the truth, draw sales from it, and score the true model:
+**Why the R² looks low.** We sell 0.64 seats a day on average: most days are 0 or 1, and no model can predict which. Ceiling test (`analytics/evaluations/v6.7/r2_ceiling.py`): take each fitted model as the truth, draw sales from it, and score the true model:
 
 | Level | Our model | Perfect model | Share of ceiling |
 | :--- | :---: | :---: | :---: |
@@ -474,7 +474,7 @@ Against every rival type except our own accounts we earn 96–98% of the perfect
 
 ## 13. Does the rival react? (reaction rule)
 
-**Rule** (`analytics/review_v67/reaction_rule.py`). Only days on which our price moved by more than 2% count. On those days:
+**Rule** (`analytics/evaluations/v6.7/reaction_rule.py`). Only days on which our price moved by more than 2% count. On those days:
 - **copy**: is the rival's next price within 2% of our price yesterday?
 - **direction**: did it move the way we moved?
 - **best reply**: is it within 2% of the price that maximises its own revenue against our price (match's fitted choice model)?
@@ -532,7 +532,7 @@ The LP comes within 0.12% of the DP, as theory says it should (the re-solved flu
 
 ## 15. What each part is worth (ablation)
 
-Each rule, or a combination of rules, is switched off and the variant replays the same matches with the same buyers (`analytics/review_v67/ablation_variants.py`). Test bed: 105 of the 210 data/v6.7 matches (every second one), 20 seasons. Self-play: the 9 markets where our accounts met (section 9), against v6.8 vs v6.8 = \$2,683 per season.
+Each rule, or a combination of rules, is switched off and the variant replays the same matches with the same buyers (`analytics/evaluations/v6.7/ablation_variants.py`). Test bed: 105 of the 210 data/v6.7 matches (every second one), 20 seasons. Self-play: the 9 markets where our accounts met (section 9), against v6.8 vs v6.8 = \$2,683 per season.
 
 ![](imgs/v68_ablation.png)
 
@@ -568,12 +568,12 @@ python analytics/testbed.py --data v6.7 --seasons 20 --compare analytics/experim
 python analytics/selfplay.py duopoly.py duopoly.py --fit "AirborneTody_rank_7.csv/3DkTAv" --seasons 30 --seeds 4
 python analytics/selfplay_markets.py out.csv duopoly.py:duopoly.py analytics/experiments/duopoly_v67.py:analytics/experiments/duopoly_v67.py \
     --markets "3AbmmC,4RLfco,3ik5DA,4FFenv,YzE7qa,3R3Xgy,4Q7YNo,3NBvow,7CK3wb"
-python analytics/review_v67/v67_sellout.py; python analytics/review_v67/oracle_sellout.py   # section 4.2
-python analytics/review_v67/copycheck.py; python analytics/review_v67/reaction.py           # sections 5, 6
-python analytics/review_v67/reaction_rule.py v6.7                                           # section 13
-python analytics/review_v67/fit_bots.py                                                     # simulated rivals
-python analytics/review_v67/bot_eval.py out.csv analytics/experiments/duopoly_v67.py duopoly.py --keys keys.txt
-python analytics/review_v67/situations.py                                                   # section 12
-python analytics/review_v67/ablation_variants.py                                            # section 15 variants
+python analytics/evaluations/v6.7/v67_sellout.py; python analytics/evaluations/v6.7/oracle_sellout.py   # section 4.2
+python analytics/evaluations/v6.7/copycheck.py; python analytics/evaluations/v6.7/reaction.py           # sections 5, 6
+python analytics/evaluations/v6.7/reaction_rule.py v6.7                                           # section 13
+python analytics/evaluations/v6.7/fit_bots.py                                                     # simulated rivals
+python analytics/evaluations/v6.7/bot_eval.py out.csv analytics/experiments/duopoly_v67.py duopoly.py --keys keys.txt
+python analytics/evaluations/v6.7/situations.py                                                   # section 12
+python analytics/evaluations/v6.7/ablation_variants.py                                            # section 15 variants
 python analytics/testbed.py --data v6.7 --seasons 20 --sample 2 --compare analytics/experiments/duopoly_v68_lp.py  # section 14
 ```

@@ -1139,7 +1139,7 @@ The v6.5 test bed first fitted each match's demand from one starting point (as `
 ## 24. v6.7: Monopoly Days, Copiers, a Bounded Willingness to Pay and Pricing Under Rival Uncertainty (`data/v6.6`)
 
 Full evaluation, figures and every number: [`EVALUATION.md`](EVALUATION.md). The evaluation of v6.6 written before its
-tournaments is archived in [`EVALUATION_v6.6.md`](EVALUATION_v6.6.md); section 5 of `EVALUATION.md` checks it.
+tournaments is archived in [`EVALUATION_v6.6.md`](analytics/evaluations/reports/EVALUATION_v6.6.md); section 5 of `EVALUATION.md` checks it.
 
 ### 24.1 v6.6 online
 
@@ -1226,13 +1226,13 @@ Without the evidence gate, cooperation attempts cost −2.99% on the 12 most aff
 
 ### 25.4 Files
 
-`duopoly.py` (v6.8), `analytics/experiments/duopoly_v67.py` (previous version), `analytics/selfplay.py`, `analytics/selfplay_markets.py` (new self-play simulator), `analytics/review_v67/` (analysis scripts and result tables), `analytics/demand_fits_v6.7.json`, `analytics/oracle_v6.7.csv`, `tests/test_v68_reacting_rivals.py` (10 tests; 65 in total), `EVALUATION.md` (v6.8), `EVALUATION_v6.7.md` (archive), `REVIEW_v6.7.md`, `imgs/v68_*.png`.
+`duopoly.py` (v6.8), `analytics/experiments/duopoly_v67.py` (previous version), `analytics/selfplay.py`, `analytics/selfplay_markets.py` (new self-play simulator), `analytics/evaluations/v6.7/` (analysis scripts and result tables), `analytics/demand_fits_v6.7.json`, `analytics/oracle_v6.7.csv`, `tests/test_v68_reacting_rivals.py` (10 tests; 65 in total), `EVALUATION.md` (v6.8), `EVALUATION_v6.7.md` (archive), `REVIEW_v6.7.md`, `imgs/v68_*.png`.
 
 ### 25.5 Reaction rule and situations (analysis, no change to `duopoly.py`)
 
-- **Reaction rule** (`analytics/review_v67/reaction_rule.py`): on days our price moved > 2%, does the rival land within 2% of our price (copy), move our way (direction), or land on its best reply? Each is compared with a placebo (our price on the same day of another season). It separates exact copiers, a partial copier, our own accounts, eight direction-followers and the rest. No bot plays the best reply.
+- **Reaction rule** (`analytics/evaluations/v6.7/reaction_rule.py`): on days our price moved > 2%, does the rival land within 2% of our price (copy), move our way (direction), or land on its best reply? Each is compared with a placebo (our price on the same day of another season). It separates exact copiers, a partial copier, our own accounts, eight direction-followers and the rest. No bot plays the best reply.
 - **Simulated rivals** fitted to each match (`analytics/rival_bot.py`; v6.7 against them reproduces its logged revenue to a median of 2.1%). Against direction-followers a cooperative offer earns nothing (+0.04% v6.8; −0.10% with the reaction rule as the gate; +0.01% always cooperating), so the rule was not added to the algorithm.
-- **Situations** (`analytics/review_v67/situations.py`, EVALUATION.md section 12): 96–98% of the perfect-information DP against every rival type except our own accounts (78%; medium markets 54%).
+- **Situations** (`analytics/evaluations/v6.7/situations.py`, EVALUATION.md section 12): 96–98% of the perfect-information DP against every rival type except our own accounts (78%; medium markets 54%).
 
 ---
 
@@ -1251,7 +1251,7 @@ Without the evidence gate, cooperation attempts cost −2.99% on the 12 most aff
 | 1 | The DP uses the share of seasons the rival is still selling on each day | `RIVAL_SELLOUT_IN_DP = True` |
 | 2 | Monopoly DP price no longer capped at the hand price | `MONOPOLY_DP_CAP = False` |
 | 3 | Against an exact copier (≥ 95% copies), one day a week (day % 7 == 3) in the first 15 copier seasons the price goes up \$8, so the demand model learns while the rival copies | `COPIER_DITHER = 8.0`, `COPIER_DITHER_SEASONS = 15`, `COPIER_DITHER_EXACT = 0.95` |
-| 4 | Dry-day discount capped at \$6 (from the parallel review of data/v6.7 days 3–4, [`REVIEW_v6.8.md`](REVIEW_v6.8.md)): in thin markets a 10-day dry streak is routine and the uncapped \$1/day cut trapped prices at \$18. Neutral in normal markets (+0.00% on data/v6.8, v6.7 and days 3–4). | `DRY_DAY_CUT_MAX = 6.0` |
+| 4 | Dry-day discount capped at \$6 (from the parallel review of data/v6.7 days 3–4, [`REVIEW_v6.8.md`](analytics/evaluations/reports/REVIEW_v6.8.md)): in thin markets a 10-day dry streak is routine and the uncapped \$1/day cut trapped prices at \$18. Neutral in normal markets (+0.00% on data/v6.8, v6.7 and days 3–4). | `DRY_DAY_CUT_MAX = 6.0` |
 
 Tested and rejected for the copier problem:
 - an offset searched by season revenue (−2.51%; season revenue is too noisy),
@@ -1281,7 +1281,7 @@ Also tested:
 
 ### 26.4 Files
 
-`duopoly.py` (v6.9), `analytics/experiments/duopoly_v68.py` (previous version), `tests/test_v69_sellout_dither.py` (6 tests), `tests/test_v69_dry_cut_cap.py` (10 tests from the parallel review; 80 in total), `REVIEW_v6.8.md`, `analytics/review_v68/` (evaluation script and result tables), `analytics/review_v67/demand_compare.py`, `analytics/review_v67/r2_ceiling.py`, `EVALUATION.md` (v6.9, Part A), `EVALUATION_v6.8.md` (archive), `imgs/v69_*.png`.
+`duopoly.py` (v6.9), `analytics/experiments/duopoly_v68.py` (previous version), `tests/test_v69_sellout_dither.py` (6 tests), `tests/test_v69_dry_cut_cap.py` (10 tests from the parallel review; 80 in total), `REVIEW_v6.8.md`, `analytics/evaluations/v6.8/` (evaluation script and result tables), `analytics/evaluations/v6.7/demand_compare.py`, `analytics/evaluations/v6.7/r2_ceiling.py`, `EVALUATION.md` (v6.9, Part A), `EVALUATION_v6.8.md` (archive), `imgs/v69_*.png`.
 
 ## 27. v7.0: The DP Decides, a Lower Floor and the Rival's Remaining Seats (`data/v6.9`)
 
@@ -1327,7 +1327,7 @@ Near-dead markets (under \$100 a season in the logs) are where the test bed is l
 
 ### 27.4 Files
 
-`duopoly.py` (v7.0), `analytics/experiments/duopoly_v69.py` (previous version), `tests/test_v70_floor_inventory.py` (8 tests; `tests/test_v69_dry_cut_cap.py` updated for the \$5 floor), `analytics/review_v69/` (evaluation script, summary, latency, figures, data analyses), `EVALUATION.md` (v7.0, Part A), `EVALUATION_v6.9.md` (archive), `imgs/v70_*.png`.
+`duopoly.py` (v7.0), `analytics/experiments/duopoly_v69.py` (previous version), `tests/test_v70_floor_inventory.py` (8 tests; `tests/test_v69_dry_cut_cap.py` updated for the \$5 floor), `analytics/evaluations/v6.9/` (evaluation script, summary, latency, figures, data analyses), `EVALUATION.md` (v7.0, Part A), `EVALUATION_v6.9.md` (archive), `imgs/v70_*.png`.
 
 ## 28. v7.1: A Copy of Ourselves and Undercutting Followers (`data/v7`)
 
@@ -1371,7 +1371,7 @@ The test bed replays the rival's logged prices, so it cannot show either fix: a 
 
 ### 28.4 Files
 
-`duopoly.py` (v7.1), `analytics/experiments/duopoly_v70.py` (previous version), `analytics/experiments/bot_undercut.py` (scripted follower for tests), `tests/test_v71_mirror_follower.py` (9 tests), `analytics/review_v69/replay_match.py` (replays a logged match with the real history), `analytics/review_v71/` (evaluation script, scans, results).
+`duopoly.py` (v7.1), `analytics/experiments/duopoly_v70.py` (previous version), `analytics/experiments/bot_undercut.py` (scripted follower for tests), `tests/test_v71_mirror_follower.py` (9 tests), `analytics/evaluations/v6.9/replay_match.py` (replays a logged match with the real history), `analytics/evaluations/v7.1/` (evaluation script, scans, results).
 
 ## 29. v7.2: A Signature That Survives the Server, No \$25 Clamp Against Copiers (`data/v7.1`)
 
