@@ -1,0 +1,11 @@
+pair,market,seed,rev_a,rev_b,p_a,p_b
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/MqQ6B6,1,1435.34,1540.1533333333332,21.916666666666668,21.2
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/MqQ6B6,2,1366.6666666666667,1614.773333333333,21.133333333333333,19.783333333333335
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/43FGLC,1,358.9933333333333,357.66,18.0,18.0
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/43FGLC,2,347.96666666666664,343.43333333333334,18.0,18.4
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/4EFnAM,1,3999.2933333333335,4017.5333333333333,53.00333333333334,53.1
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/4EFnAM,2,4057.96,3752.266666666667,54.02333333333333,54.99
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/swD6LR,1,4647.88,4639.566666666667,58.48333333333333,58.576666666666675
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/swD6LR,2,4595.086666666667,4622.113333333333,58.50333333333333,58.63333333333333
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/3Jikgy,1,367.8533333333333,366.3333333333333,18.0,18.0
+duopoly_v8.py vs duopoly_v8.py,v7/DeftDalmatian_2.csv/3Jikgy,2,337.28,360.02666666666664,18.0,18.0

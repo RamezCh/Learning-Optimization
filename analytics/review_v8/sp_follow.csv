@@ -1,0 +1,9 @@
+pair,market,seed,rev_a,rev_b,p_a,p_b
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/MqQ6B6,1,2135.2,3087.0,42.0,40.05
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/MqQ6B6,2,2333.1,3122.3,42.4,40.4
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/4EFnAM,1,3203.2,3202.0,43.1,41.2
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/4EFnAM,2,3854.0,3924.9,51.85,49.85
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/swD6LR,1,4553.8,4544.3,59.85,57.75
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/swD6LR,2,4609.3,4492.1,59.2,57.2
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/35T2ke,1,707.1,1130.6,29.3,27.3
+duopoly_v8.py vs bot_undercut.py,v7/DeftDalmatian_2.csv/35T2ke,2,931.0,1696.5,40.5,38.5
