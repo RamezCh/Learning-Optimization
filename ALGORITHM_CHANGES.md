@@ -1442,3 +1442,35 @@ The test bed replays logged rival prices, which cannot react to our new price: a
 
 `duopoly.py` (v7.3), `analytics/experiments/duopoly_v72.py` (previous version), `tests/test_v73_reaction.py` (8 tests; replaces `tests/test_v71_mirror_follower.py`).
 
+
+## 31. v7.4: A Low Floor Against a Cheap Rival That Keeps Selling (`data/v7.3`)
+
+### 31.1 Why
+
+Run 3 (`data/v7.3`) was the first competition day played by v7.3: 95.6% of the perfect-information oracle on DeftDalmatian's 10 matches (runs 1–2 with v6: 93.9%), 85% in season 1 (v6: 72%), 95.3% over all three accounts (32 matches). The largest remaining losses were rivals pricing \$1–\$15, below our \$18 floor, while they kept selling: 3DW6rt (78%), 494U5Y (70%), 3qowM4 (50%), oTcYKT (60%), EJ6jeo (~1%). The v7.0 low floor needs a fitted willingness to pay below \$25, but when the rival is cheaper our zero sales at \$18 are explained by the rival, so m is not identified and stays near the \$35 prior (uCtFmD: m jumped from \$12 to \$35 in season 36, the floor went back to \$18 and we sold nothing for 60 seasons).
+
+### 31.2 Change
+
+| # | Change | Flag |
+| :---: | :--- | :--- |
+| 1 | \$5 floor also when the rival's day-profile median is below \$17 on the days it is still selling in ≥ 90% of seasons (≥ 50 such days); not against a rival that follows us (as before) | `LOW_FLOOR_CHEAP_RIVAL`, `CHEAP_RIVAL_*` |
+
+A first version without the "still selling" condition lost 83% in data/v6.9 N8Masp, where a \$1 rival sells out by day 40 and leaves us the market; the condition keeps the \$18 floor there.
+
+### 31.3 Results (v7.4 vs v7.3)
+
+| Check | Change | Better / worse |
+| :--- | :---: | :---: |
+| Test bed data/v7.3 (36 matches) | +0.80% | 8 / 0 |
+| Test bed data/v7.1 (21 matches) | +3.28% | 7 / 0 |
+| Test bed data/v7 (54 matches) | +1.00% | 15 / 0 |
+| Test bed data/v6.9 (60 matches) | +0.50% | 15 / 2 (worst −0.9%) |
+| 42 simulated classmate rivals, 30 seasons | +0.1% | |
+| 41 simulated rivals in cheap markets, 30 seasons | +10.3% | |
+| Rival that undercuts our last price, 4 cheap markets | ±0% | no price war |
+
+The two worse matches (data/v6.9 4UdSrL, 3Vqeed, −0.9% each) already sold 37–66 seats a season at \$18; the rival sat at \$16–\$19, so going lower gave revenue away on seats that would have sold anyway. Run 3 check: unit tests 105 passed (4 data-integrity failures unchanged), v7.4 reproduces the tested variant exactly (3DW6rt, 25 seasons, 0 different prices).
+
+### 31.4 Files
+
+`duopoly.py` (v7.4), `analytics/experiments/duopoly_v73.py` (previous version), `tests/test_v74_cheap_rival_floor.py` (7 tests), `analytics/evaluations/v7.3/` (run 3 oracle, test beds, traces).

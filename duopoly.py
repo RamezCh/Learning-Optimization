@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.3).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.4).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -157,6 +157,13 @@ Architectural Overview:
    market and sold nothing that season).
    v7.2 (data/v7.1): the copier DP price is no longer lifted to $25 by the clamp (3FJLpg: 42% of the oracle against a
    copier where buyers pay ~$17; half the days at $25 sold 0.01 seats a day).
+15. A low floor against a cheap rival that keeps selling (v7.4, from data/v7.3). The $5 floor also applies when the
+   rival's usual price (day profile) is below $17 on the days it is still selling in >= 90% of seasons (at least 50
+   such days). A cheap rival that sells out early leaves us the market, so there the $18 floor stays. In data/v7.3
+   the largest losses came from rivals at $1-$15 below our floor (3DW6rt 78%, 3qowM4 50% of the oracle), and the
+   fitted willingness to pay alone could not trigger the low floor: when the rival is cheaper, our zero sales at $18
+   are explained by the rival, so m is not identified and stays near the $35 prior. Not against a rival that follows
+   our price down (as before).
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -191,6 +198,10 @@ RIVAL_INVENTORY_IN_DP = True              # v7.0: P(rival still has seats) from 
 RIVAL_INV_MIN_SEASONS = 2                 # ... seasons of sell-out evidence needed to calibrate the estimate
 RIVAL_INV_BLEND = 1.0                     # ... weight of the estimate vs the historical share (1 = estimate only)
 LOW_FLOOR_NO_FOLLOWER = True              # ... no low floor against a rival that follows our price down
+LOW_FLOOR_CHEAP_RIVAL = True              # v7.4: low floor while the rival's usual price is below ours and it keeps selling
+CHEAP_RIVAL_MARGIN: float = 1.0           # ... "below" = rival's median price < UNCONSTRAINED_FLOOR - this
+CHEAP_RIVAL_SELLING_SHARE: float = 0.9    # ... counted on days the rival was still selling in >= 90% of seasons
+CHEAP_RIVAL_MIN_DAYS = 50                 # ... and only if there are at least 50 such days (else it sells out early)
 
 
 def _price_floor(state=None, theta=None) -> float:
@@ -198,11 +209,27 @@ def _price_floor(state=None, theta=None) -> float:
     matches sold < 3 seats a season at our $18 floor while the rival priced $0.50-$15)."""
     if state is not None and LOW_FLOOR_NO_FOLLOWER and _rival_follows(state):
         return UNCONSTRAINED_FLOOR          # a rival that follows us down would turn the low floor into a price war
+    if state is not None and LOW_FLOOR_CHEAP_RIVAL and _cheap_rival_keeps_selling(state):
+        return LOW_FLOOR
     if theta is None and state is not None and state.get("logit_fitted", False):
         theta = state.get("logit_theta")
     if theta is not None and np.exp(theta[1]) < LOW_FLOOR_M:
         return LOW_FLOOR
     return UNCONSTRAINED_FLOOR
+
+
+def _cheap_rival_keeps_selling(state) -> bool:
+    """v7.4: the rival's day profile is below our floor on the days it is (almost) always still selling."""
+    model = state.get("rival_model") or {}
+    prof, share = model.get("profile"), model.get("share")
+    if prof is None or share is None:
+        return False
+    prof, share = np.asarray(prof, dtype=float), np.asarray(share, dtype=float)
+    selling = share >= CHEAP_RIVAL_SELLING_SHARE
+    if selling.sum() < CHEAP_RIVAL_MIN_DAYS:
+        return False
+    med = np.nanmedian(prof[selling])
+    return bool(np.isfinite(med) and med < UNCONSTRAINED_FLOOR - CHEAP_RIVAL_MARGIN)
 
 
 def _rival_follows(state) -> bool:

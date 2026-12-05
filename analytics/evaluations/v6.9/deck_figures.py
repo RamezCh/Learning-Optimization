@@ -712,7 +712,7 @@ def deck16_figures():
     ax[0].plot(s.day, r, color=SOFT, lw=1.4, ls="--", label="rival's price")
     ax[0].plot(od.day, od.o1_price, color=GOLD, lw=2.4, ls=(0, (1, 1.2)), label="oracle's price (same seats left)")
     ax[0].set_ylabel("Price ($)"); ax[0].legend(loc="lower left", fontsize=13, ncol=3, framealpha=0.9); ax[0].set_ylim(0, 95)
-    for x0, x1, txt in [(1, f0, "no demand model yet:\nbooking curve + rules"), (f0, dp0, "model fitted,\nseats not scarce:\nbest single-day price"), (dp0, 100, "seats scarce:\ndynamic programming")]:
+    for x0, x1, txt in [(1, f0, "choice model not fitted yet:\nstarting values + booking curve + rules"), (f0, dp0, "model fitted,\nseats not scarce:\nbest single-day price"), (dp0, 100, "seats scarce:\ndynamic programming")]:
         ax[0].text((x0 + x1) / 2, 88, txt, ha="center", va="top", fontsize=13, color=INK)
     ax[1].plot(s.day, s.left, color=TEAL, lw=2.6); ax[1].set_ylabel("Seats left"); ax[1].set_xlabel("Day of season 1")
     ax[1].text(99, 40, f"{80 - int(s.sold.sum())} seats unsold\n(oracle: about 2)", ha="right", fontsize=13, color=INK)
@@ -731,9 +731,9 @@ def deck16_figures():
     ax.annotate(f"season 1: {100 * e.iloc[0]:.0f}%", (1, 100 * e.iloc[0]), xytext=(6, 100 * e.iloc[0] - 4), fontsize=14, color=INK)
     late = o[o.season > 1]; lv = 100 * late.actual.sum() / late.o1_floor1.sum()
     ax.axhline(lv, color=INK, lw=1, ls=":"); ax.text(99, lv + 1.2, f"seasons 2-100: {lv:.0f}%", ha="right", fontsize=14, color=INK)
-    ax.set_xlabel("Season"); ax.set_ylabel("Our revenue / oracle (%)"); ax.set_ylim(50, 108); ax.set_xlim(0, 101)
+    ax.set_xlabel("Season"); ax.set_ylabel("Our revenue ÷ oracle revenue (%)"); ax.set_ylim(50, 108); ax.set_xlim(0, 101)
     ax.legend(loc="lower right", fontsize=13)
-    ax.set_title(f"DeftDalmatian, both competition runs ({nm} matches): learning from our own sales", fontsize=16)
+    ax.set_title(f"Share of the best possible revenue we earned in each season (DeftDalmatian, both runs, {nm} matches)", fontsize=16)
     fig.tight_layout(); save(fig, "learning_v7.png"); print("season1", e.iloc[0], "late", lv, "matches", nm)
     # R2: one season with its 90% range, calibration, R2 bars
     T = _no_own(pd.concat([pd.read_csv(os.path.join(ROOT, "analytics", "evaluations", "v6.9", "demand_oos_v7dd.csv.gz")),
@@ -840,3 +840,315 @@ def withwithout_v7():
 if __name__ == "__main__" and "deck16" in sys.argv:
     withwithout_v7()
     deck16_figures()
+
+
+def deck17_figures():
+    """Dec 2026 restructure: phases overview, days 1-49 rules, plain demand, swapped single-day, DP with/without."""
+    import oracle as O
+    # 1) season 1 overview (no oracle line)
+    d = pd.read_csv(os.path.join(PRES, "s1_UbkncK.csv")); s = d[d.season == 1]
+    f0 = int(s[s.fitted].day.min()); dp0 = int(s[s.dp].day.min())
+    fig, ax = plt.subplots(figsize=(15, 5.2))
+    for x0, x1, c in [(0.5, f0 - 0.5, "#EEF2F7"), (f0 - 0.5, dp0 - 0.5, "#F6F1E4"), (dp0 - 0.5, 100.5, "#E3F2EF")]:
+        ax.axvspan(x0, x1, color=c, zorder=0)
+    ax.plot(s.day, s.logged, color=BLUE, lw=2.6, label="our price"); ax.plot(s.day, s.rival.where(s.rival < 200), color=SOFT, lw=1.4, ls="--", label="rival's price")
+    for x0, x1, txt in [(1, f0, "① days 1–49\nno fitted demand model:\nbooking curve + rules"), (f0, dp0, "② fitted demand model,\nseats plentiful:\nbest price for today"), (dp0, 100, "③ seats scarce:\ndynamic programming")]:
+        ax.text((x0 + x1) / 2, 92, txt, ha="center", va="top", fontsize=14, color=INK)
+    ax.set_ylim(0, 96); ax.set_xlim(0.5, 100.5); ax.set_xlabel("Day of season 1"); ax.set_ylabel("Price ($)"); ax.legend(loc="lower left", fontsize=13)
+    ax.set_title("Run 2, match UbkncK, season 1: our logged prices", fontsize=15)
+    fig.tight_layout(); save(fig, "phases.png")
+    # 2) days 1-49: price vs rival, seats sold vs booking curve
+    z = s[s.day < f0]; sold = 80 - z.left.values  # seats sold before that day
+    tau = (z.day.values - 1) / 99.0; plan = 80 * (0.85 * tau + 0.15 * tau ** 2)
+    fig, ax = plt.subplots(1, 2, figsize=(15, 4.9))
+    a = ax[0]; a.plot(z.day, z.logged, color=BLUE, lw=2.6, label="our price"); a.plot(z.day, z.rival.where(z.rival < 200), color=SOFT, lw=1.4, ls="--", label="rival's price")
+    a.annotate("rival’s 5-day average ≥ $58: at most\n$46, −$1.50 per seat behind plan", (9, 40), xytext=(2, 90), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=INK))
+    a.annotate("otherwise: stay in a band\naround yesterday’s rival price", (23, 65), xytext=(30, 90), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=INK))
+    a.set_ylim(0, 108); a.set_xlim(1, f0 - 1); a.set_xlabel("Day"); a.set_ylabel("Price ($)"); a.legend(loc="lower right", fontsize=12); a.set_title("Prices, days 1–49")
+    b = ax[1]; b.plot(z.day, plan, color=GOLD, lw=2.6, ls="--", label="booking curve (plan)"); b.plot(z.day, sold, color=TEAL, lw=2.8, label="seats actually sold")
+    b.fill_between(z.day, sold, plan, color=CORAL, alpha=0.12)
+    b.text(36, (plan[34] + sold[34]) / 2, "behind plan\n→ lower price", fontsize=13, color=INK, ha="center")
+    b.set_xlim(1, f0 - 1); b.set_ylim(0, 45); b.set_xlabel("Day"); b.set_ylabel("Seats sold so far"); b.legend(loc="upper left", fontsize=12); b.set_title("Seats sold vs the plan")
+    fig.tight_layout(); save(fig, "days1_49.png"); print("plan day49", plan[-1], "sold", sold[-1])
+    # 3) demand in plain words: market A, rival at $51, day 90
+    t = 90; tau = (t - 1) / 99; n, m, b_, k = np.exp(TH[0]), np.exp(TH[1]), np.exp(TH[2]), TH[3]
+    P = np.arange(10, 100.5, 0.5); wu = np.exp(b_ * (m - P)); wr = np.exp(b_ * (m - 51.0)); tot = 1 + wu + wr
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.0), gridspec_kw={"width_ratios": [1, 1.25]})
+    days = np.arange(1, 101); arr = n * np.exp(k * (days - 1) / 99)
+    ax[0].plot(days, arr, color=TEAL, lw=3); ax[0].set_ylim(0, arr.max() * 1.3); ax[0].set_xlim(1, 100)
+    ax[0].text(3, arr[0] + 0.12, f"{arr[0]:.1f} a day", fontsize=14, color=INK); ax[0].text(98, arr[-1] + 0.12, f"{arr[-1]:.1f} a day", fontsize=14, color=INK, ha="right")
+    ax[0].set_title("① How many buyers come each day"); ax[0].set_xlabel("Day of the season"); ax[0].set_ylabel("Buyers per day (all choices)")
+    ax[1].stackplot(P, wu / tot, wr / tot, 1 / tot, colors=[BLUE, "#F2B38F", "#E5E7EB"], labels=["buy from us", "buy from the rival", "buy nothing"])
+    ax[1].axvline(51, color=INK, ls=":", lw=1.5); ax[1].text(52, 0.04, "rival’s price $51", fontsize=13, color=INK)
+    ax[1].set_xlim(10, 100); ax[1].set_ylim(0, 1); ax[1].set_xlabel("Our price ($)"); ax[1].set_ylabel("Share of today’s buyers")
+    ax[1].set_title("② What they choose, by our price"); ax[1].legend(loc="upper right", fontsize=12, framealpha=0.95)
+    fig.tight_layout(); save(fig, "demand_plain.png"); print("arrivals", arr[0], arr[-1], "m", m, "b", b_)
+    # 4) single-day price with price on the y axis
+    P2 = np.arange(5, 101, 0.5); lam = np.array([D._logit_rate(TH, p, 51.0, tau) for p in P2]); rev = P2 * lam; i = int(np.argmax(rev))
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.2))
+    ax[0].plot(lam, P2, color=BLUE, lw=3); ax[0].set_title("Step 1: demand curve, seats we expect to sell today")
+    ax[0].set_ylabel("Our price ($)"); ax[0].set_xlabel("Expected seats sold today"); ax[0].axhline(51, color=SOFT, ls=":", lw=1.5)
+    ax[0].text(lam.max() * 0.62, 53, "rival $51", color=SOFT, fontsize=13); ax[0].set_ylim(0, 100)
+    ax[1].plot(P2, rev, color=TEAL, lw=3); ax[1].set_title("Step 2: expected revenue today = price × seats")
+    ax[1].set_xlabel("Our price ($)"); ax[1].set_ylabel("Expected revenue today ($)")
+    ax[1].plot(P2[i], rev[i], "o", color=INK, ms=10); ax[1].annotate(f"best price for today: ${P2[i]:.2f}", (P2[i], rev[i]), xytext=(P2[i] + 6, rev[i] * 1.02), fontsize=14, color=INK)
+    ax[1].set_ylim(0, rev.max() * 1.12)
+    fig.tight_layout(); save(fig, "single_day_v2.png"); print("sd", P2[i], rev[i], lam[i])
+    # 5) DP with vs without: example season + why
+    import testbed as tb
+    tb.set_data("v7"); Dd = tb.load(); fits = json.load(open(tb.FITS)); key = "v7/DeftDalmatian_2.csv/swD6LR"
+    th = np.array(fits[key]["theta"]); g = np.arange(18.0, 100.01, 1.0)
+    R = Dd[Dd.key == key].rival_eff.values.reshape(-1, 100)
+    typ = pd.Series(np.nanmedian(np.where(R < 200, R, np.nan), axis=0)).ffill().bfill().values
+    _, Pdp = O.dp_solve(th, typ, g, False)
+    path = {}
+    for name in ["with", "without"]:
+        sl, pr, left = 80.0, [], []
+        for t in range(1, 101):
+            si = int(round(sl))
+            if si <= 0: pr.append(np.nan); left.append(0); continue
+            p = Pdp[t][si] if name == "with" else g[int(np.argmax(g * tb.rate(th, g, typ[t - 1], (t - 1) / 99)))]
+            lam = float(tb.rate(th, p, typ[t - 1], (t - 1) / 99)); sl = max(0.0, sl - lam); pr.append(p); left.append(sl)
+        path[name] = (np.array(pr), np.array(left))
+    x = pd.read_csv(os.path.join(PRES, "scarcity.csv")); o = pd.read_csv(os.path.join(PRES, "dp_offline.csv")).groupby("match")[["dp", "sd"]].sum()
+    o["gain"] = 100 * (o.dp / o.sd - 1); x = x.merge(o.gain.reset_index(), on="match")
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5.0), gridspec_kw={"width_ratios": [1, 1, 1.25]})
+    days = np.arange(1, 101)
+    ax[0].plot(days, path["without"][0], color=CORAL, lw=2.6, label="without DP"); ax[0].plot(days, path["with"][0], color=TEAL, lw=2.6, label="with DP")
+    ax[0].set_title("Example (swD6LR): our price"); ax[0].set_xlabel("Day"); ax[0].set_ylabel("Price ($)"); ax[0].legend(loc="lower right", fontsize=12); ax[0].set_ylim(0, 100)
+    ax[1].plot(days, path["without"][1], color=CORAL, lw=2.6); ax[1].plot(days, path["with"][1], color=TEAL, lw=2.6)
+    so = int(np.argmax(path["without"][1] < 0.5)) + 1
+    ax[1].text(so + 2, 6, f"sold out on day {so}", fontsize=13, color=CORAL); ax[1].set_title("Seats left (expected)"); ax[1].set_xlabel("Day"); ax[1].set_ylabel("Seats left"); ax[1].set_ylim(0, 85)
+    c = [TEAL if gg > 0.5 else "#B8C2CC" for gg in x.gain]
+    ax[2].scatter(x.ratio, x.gain, s=90, color=c, zorder=3); ax[2].set_xscale("log")
+    ax[2].axvline(1, color=INK, ls=":", lw=1.4); ax[2].text(1.05, x.gain.max() * 0.45, "more buyers\nthan seats →", fontsize=13, color=INK)
+    ax[2].text(0.06, x.gain.max() * 0.5, "← seats never\n   run short:\n   same price", fontsize=13, color=SOFT)
+    ax[2].set_xlabel("Seats the best single-day price would sell ÷ 80"); ax[2].set_ylabel("Revenue with DP vs without (%)")
+    ax[2].set_xticks([0.1, 0.3, 1, 3]); ax[2].set_xticklabels(["0.1", "0.3", "1", "3"]); ax[2].set_title("21 matches: when does DP help?")
+    fig.tight_layout(); save(fig, "dp_why.png")
+    ex = o.loc["swD6LR"]; print("swD6LR", ex.gain, "soldout", so, "with left", path["with"][1][-1], np.nanmedian(path["with"][0]), np.nanmedian(path["without"][0]))
+    # 6) test bed: same x axis
+    t2 = pd.concat([pd.read_csv(os.path.join(PRES, f"tb_nodp73_{v}.csv")) for v in ["v7", "v71"]])
+    t2["match"] = t2.key.str.split("/").str[-1]; t2["gain"] = 100 * (t2["duopoly.py"] / t2["nodp73.py"] - 1)
+    y = pd.read_csv(os.path.join(PRES, "scarcity.csv")).merge(t2[["match", "gain"]], on="match")
+    fig, ax = plt.subplots(figsize=(15, 5.0))
+    ax.scatter(y.ratio, y.gain, s=110, color=[TEAL if gg > 0.5 else "#B8C2CC" for gg in y.gain], zorder=3); ax.set_xscale("log")
+    for _, r_ in y[y.gain > 0.5].iterrows(): ax.annotate(f"{r_.match} +{r_.gain:.0f}%", (r_.ratio, r_.gain), xytext=(8, 4), textcoords="offset points", fontsize=12, color=INK)
+    ax.axvline(1, color=INK, ls=":", lw=1.4); ax.set_xticks([0.1, 0.3, 1, 3]); ax.set_xticklabels(["0.1", "0.3", "1", "3"])
+    ax.set_xlabel("Seats the best single-day price would sell ÷ 80 (above 1: more buyers than seats)"); ax.set_ylabel("Revenue with DP vs without (%)")
+    tot = 100 * (t2["duopoly.py"].sum() / t2["nodp73.py"].sum() - 1)
+    ax.set_title(f"Test bed, 21 matches: v7 with DP vs v7 with the DP switched off: +{tot:.1f}%", fontsize=16)
+    fig.tight_layout(); save(fig, "tb_why.png")
+
+
+if __name__ == "__main__" and "deck17" in sys.argv:
+    deck17_figures()
+
+
+def deck18_figures():
+    """Dec 4 2026 version: calm palette (validated: #00908A, #C8703E, #3F6FB5), direct labels, no forward references."""
+    import oracle as O
+    from scipy.stats import poisson
+    US, ALT, BL, GREY, LIGHT = "#00908A", "#C8703E", "#3F6FB5", "#A7B0BA", "#EEF3F3"
+    plt.rcParams.update({"grid.color": "#ECEEF0", "axes.edgecolor": "#C9CED4", "axes.titlesize": 17})
+    def eq(tex, name, size=30, w=12, h=1.2):
+        fig = plt.figure(figsize=(w, h)); plt.rcParams["text.parse_math"] = True
+        fig.text(0.5, 0.5, tex, ha="center", va="center", fontsize=size, color=INK)
+        fig.savefig(os.path.join(OUT, name), transparent=True); plt.close(fig); plt.rcParams["text.parse_math"] = False; print(name)
+    # 1) days 1-49 rules + booking curve over the whole season
+    d = pd.read_csv(os.path.join(PRES, "s1_UbkncK.csv")); s = d[d.season == 1]; f0 = int(s[s.fitted].day.min())
+    z = s[s.day < f0]
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.0))
+    a = ax[0]; a.plot(z.day, z.rival.where(z.rival < 200), color=GREY, lw=1.6, ls="--"); a.plot(z.day, z.logged, color=US, lw=2.8)
+    a.text(49.5, 72, "rival", color=SOFT, fontsize=14, va="center"); a.text(49.5, z.logged.iloc[-1], "us", color=US, fontsize=14, va="center", fontweight="bold")
+    a.annotate("Rule 1", (9, 39), xytext=(6, 92), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=SOFT))
+    a.annotate("Rule 2", (23, 66), xytext=(27, 92), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=SOFT))
+    a.set_ylim(0, 110); a.set_xlim(1, 49); a.set_xlabel("Day"); a.set_ylabel("Price ($)"); a.set_title("Prices, days 1–49", loc="left")
+    days = s.day.values; tau = (days - 1) / 99.0; plan = 80 * (0.85 * tau + 0.15 * tau ** 2); sold = 80 - s.left.values
+    b = ax[1]; b.axvspan(1, f0 - 0.5, color=LIGHT, zorder=0); b.text(25, 74, "days 1–49", ha="center", fontsize=13, color=SOFT)
+    b.plot(days, plan, color=BL, lw=2.6, ls="--"); b.plot(days, sold, color=US, lw=2.8)
+    b.text(70, plan[69] + 3, "plan (booking curve)", color=BL, fontsize=14, ha="right"); b.text(99, sold[-1] - 16, "seats sold", color=US, fontsize=14, ha="right", fontweight="bold")
+    b.annotate(f"day 49: {int(sold[f0 - 2])} sold,\nplan {plan[f0 - 2]:.0f}", (f0 - 1, sold[f0 - 2]), xytext=(55, 8), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=SOFT))
+    b.set_xlim(1, 100); b.set_ylim(0, 82); b.set_xlabel("Day"); b.set_ylabel("Seats sold so far"); b.set_title("Seats sold vs the plan, whole season 1", loc="left")
+    fig.tight_layout(); save(fig, "v8_before50.png"); print("day49", sold[f0 - 2], plan[f0 - 2])
+    # 2) demand model: arrivals and choice shares (market A, rival $51)
+    n, m, b_, k = np.exp(TH[0]), np.exp(TH[1]), np.exp(TH[2]), TH[3]
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.0), gridspec_kw={"width_ratios": [1, 1.25]})
+    dd = np.arange(1, 101); arr = n * np.exp(k * (dd - 1) / 99)
+    ax[0].plot(dd, arr, color=US, lw=3); ax[0].set_ylim(0, 2.6); ax[0].set_xlim(1, 100)
+    ax[0].plot([1, 100], [arr[0], arr[-1]], "o", color=US, ms=8)
+    ax[0].text(4, arr[0] - 0.22, f"day 1: {arr[0]:.1f}", fontsize=14, color=INK); ax[0].text(97, arr[-1] + 0.12, f"day 100: {arr[-1]:.1f}", fontsize=14, color=INK, ha="right")
+    ax[0].set_title("Buyers per day (expected)", loc="left"); ax[0].set_xlabel("Day of the season"); ax[0].set_ylabel("Buyers per day")
+    P = np.arange(10, 100.5, 0.5); wu = np.exp(b_ * (m - P)); wr = np.exp(b_ * (m - 51.0)); tot = 1 + wu + wr
+    a = ax[1]; a.plot(P, 100 * wu / tot, color=US, lw=3); a.plot(P, 100 * wr / tot, color=ALT, lw=3);     a.text(22, 92, "buy from us", color=US, fontsize=14, fontweight="bold"); a.text(70, 92, "buy from the rival", color=ALT, fontsize=14, fontweight="bold")
+    a.axvline(51, color=SOFT, ls=":", lw=1.2); a.text(52, 50, "rival’s price $51", fontsize=13, color=SOFT)
+    a.set_xlim(10, 100); a.set_ylim(0, 102); a.set_xlabel("Our price ($)"); a.set_ylabel("Share of buyers (%)"); a.set_title("What a buyer chooses, by our price", loc="left")
+    fig.tight_layout(); save(fig, "v8_demand.png"); print("nothing max share", (1 / tot).max())
+    # 3) R2: equation, one season with range, average per day, bars
+    eq(r"$R^2 \;=\; 1 \;-\; \frac{\sum\,(\mathrm{sold} - \mathrm{forecast})^2}{\sum\,(\mathrm{sold} - \mathrm{average\ sold})^2}$", "v8_r2eq.png", size=30, w=11, h=1.5)
+    T = _no_own(pd.concat([pd.read_csv(os.path.join(ROOT, "analytics", "evaluations", "v6.9", "demand_oos_v7dd.csv.gz")),
+                           pd.read_csv(os.path.join(ROOT, "analytics", "evaluations", "v6.9", "demand_oos_v71dd.csv.gz"))]))
+    y, mu = T.demand.values, T.pred.values
+    r2 = lambda a_, m_: 1 - ((a_ - m_) ** 2).sum() / ((a_ - a_.mean()) ** 2).sum()
+    def r2w(a_, m_, key):
+        dm = a_ - pd.Series(a_).groupby(key.values).transform("mean").values; return 1 - ((a_ - m_) ** 2).sum() / (dm ** 2).sum()
+    rng = np.random.default_rng(0)
+    S = T.groupby(["key", "selling_season"]).agg(y=("demand", "sum"), m=("pred", "sum")).reset_index()
+    vals = {"day": (r2(y, mu), np.mean([r2(rng.poisson(mu), mu) for _ in range(20)]))}
+    sims = []
+    for _ in range(20):
+        Ss = T.assign(sim=rng.poisson(mu)).groupby(["key", "selling_season"]).agg(y=("sim", "sum"), m=("pred", "sum")).reset_index(); sims.append((r2(Ss.y.values, Ss.m.values), r2w(Ss.y.values, Ss.m.values, Ss.key)))
+    vals["season"] = (r2(S.y.values, S.m.values), np.mean([s_[0] for s_ in sims]))
+    vals["within"] = (r2w(S.y.values, S.m.values, S.key), np.mean([s_[1] for s_ in sims]))
+    ex = T[(T.key.str.endswith("UbkncK")) & (T.selling_season == 60)]
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5.0), gridspec_kw={"width_ratios": [1.25, 1, 1.05]})
+    a = ax[0]
+    a.fill_between(ex.selling_period, poisson.ppf(0.05, ex.pred), poisson.ppf(0.95, ex.pred), step="mid", color="#DCEFEE")
+    a.bar(ex.selling_period, ex.demand, color="#7D8794", width=0.7); a.plot(ex.selling_period, ex.pred, color=US, lw=3)
+    a.text(2, 5.45, "▮ seats sold", fontsize=13, color="#59636F"); a.text(28, 5.45, "— forecast", fontsize=13, color=US, fontweight="bold"); a.text(55, 5.45, "▒ 90% range", fontsize=13, color="#6FB7B1")
+    a.set_title("One unseen season (UbkncK, season 60)", loc="left"); a.set_xlabel("Day"); a.set_ylabel("Seats"); a.set_ylim(0, 6)
+    pdays = T.groupby("selling_period").agg(s=("demand", "mean"), f=("pred", "mean"))
+    a = ax[1]; a.plot(pdays.index, pdays.s, color="#7D8794", lw=1.8); a.plot(pdays.index, pdays.f, color=US, lw=3)
+    a.text(98, pdays.f.iloc[-1] + 0.05, "forecast", color=US, fontsize=14, ha="right", fontweight="bold"); a.text(60, pdays.s.iloc[59] - 0.13, "sold", color="#59636F", fontsize=14)
+    a.set_ylim(0, 0.9); a.set_xlim(1, 100); a.set_title("Average per day, all unseen seasons", loc="left"); a.set_xlabel("Day of the season"); a.set_ylabel("Seats per day")
+    a = ax[2]; a.grid(axis="x", visible=False); x = np.arange(3); w = 0.36
+    ours = [vals[k_][0] for k_ in ["day", "season", "within"]]; best = [vals[k_][1] for k_ in ["day", "season", "within"]]
+    a.bar(x - w / 2 - 0.01, ours, w, color=US); a.bar(x + w / 2 + 0.01, best, w, color="#C9CED4")
+    for xi, v in zip(list(x - w / 2) + list(x + w / 2), ours + best): a.text(xi, v + 0.02, f"{v:.2f}", ha="center", fontsize=13, color=INK)
+    a.set_xticks(x); a.set_xticklabels(["per day", "per season", "per season,\nwithin a match"]); a.set_ylim(0, 1.15)
+    a.text(1.55, 1.07, "■ our model", color=US, fontsize=13); a.text(1.55, 0.99, "■ best possible forecast", color="#8A939D", fontsize=13)
+    a.set_title("R², unseen seasons", loc="left")
+    fig.tight_layout(); save(fig, "v8_r2.png")
+    T2 = T.sort_values(["key", "selling_season", "selling_period"]).copy(); T2["r"] = T2.demand - T2.pred; T2["r1"] = T2.groupby(["key", "selling_season"]).r.shift(1)
+    ok = T2.r1.notna(); print("R2", vals, "lag1", np.corrcoef(T2.r[ok], T2.r1[ok])[0, 1], "disp", (T2.r ** 2).sum() / T2.pred.sum(), "bias", mu.sum() / y.sum() - 1, "day100", pdays.iloc[-1].tolist())
+    # 4) single-day price (market A, day 90, rival $51), price on y
+    tau90 = 89 / 99; P2 = np.arange(5, 101, 0.5); lam = np.array([D._logit_rate(TH, p, 51.0, tau90) for p in P2]); rev = P2 * lam; i = int(np.argmax(rev))
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.0))
+    arr90 = np.exp(TH[0] + TH[3] * tau90)
+    ax[0].plot(P2, lam, color=US, lw=3); ax[0].axhline(arr90, color=SOFT, ls=":", lw=1.2)
+    ax[0].text(98, arr90 + 0.05, f"all {arr90:.1f} buyers of the day choose us", color=SOFT, fontsize=13, ha="right")
+    ax[0].axvline(51, color=SOFT, ls=":", lw=1.2); ax[0].text(52, 1.25, "rival’s price $51", color=SOFT, fontsize=13)
+    ax[0].plot(P2[i], lam[i], "o", color=INK, ms=8); ax[0].annotate(f"${P2[i]:.2f} → {lam[i]:.1f} seats", (P2[i], lam[i]), xytext=(60, 1.55), fontsize=14, color=INK, arrowprops=dict(arrowstyle="->", color=SOFT))
+    ax[0].set_ylim(0, 2.2); ax[0].set_xlim(5, 100)
+    ax[0].set_title("Step 1: seats we expect to sell at each price", loc="left"); ax[0].set_xlabel("Our price ($)"); ax[0].set_ylabel("Expected seats sold today")
+    ax[1].plot(P2, rev, color=US, lw=3); ax[1].plot(P2[i], rev[i], "o", color=INK, ms=9)
+    ax[1].annotate(f"best price for today: ${P2[i]:.2f}", (P2[i], rev[i]), xytext=(P2[i] + 8, rev[i] * 0.98), fontsize=14, color=INK)
+    ax[1].set_ylim(0, rev.max() * 1.15); ax[1].set_title("Step 2: expected revenue = price × seats", loc="left"); ax[1].set_xlabel("Our price ($)"); ax[1].set_ylabel("Expected revenue today ($)")
+    fig.tight_layout(); save(fig, "v8_singleday.png"); print("sd", P2[i], lam[i], rev[i])
+    # 5) Bellman equation
+    eq(r"$V_t(x) \;=\; \max_{p}\; \sum_{d}\; P(d \mid p)\;\cdot\;\left[\; p \cdot d \;+\; V_{t+1}(x - d)\;\right]$", "v8_bellman.png", size=34, w=13, h=1.4)
+    # 6) share of the oracle per match: v6 vs v7 in the test bed (same buyers, same logged rival prices)
+    t = pd.read_csv(os.path.join(PRES, "share_of_oracle.csv")); t["v6p"] = 100 * t.v6 / t.o1_floor1; t["v7p"] = 100 * t["duopoly.py"] / t.o1_floor1
+    t["ndp"] = 100 * t["nodp73.py"] / t.o1_floor1; t = t.sort_values("v7p")
+    fig, ax = plt.subplots(figsize=(16, 5.2)); ax.grid(axis="x", visible=False); x = np.arange(len(t)); w = 0.38
+    for xi, a6, a7 in zip(x, t.v6p, t.v7p): ax.plot([xi, xi], [a6, a7], color="#C9CED4", lw=3, zorder=1)
+    ax.scatter(x, t.v6p, s=110, color="#9AA2AB", zorder=2, edgecolor="white", linewidth=1.2)
+    ax.scatter(x, t.v7p, s=110, color=US, zorder=3, edgecolor="white", linewidth=1.2)
+    ax.set_xticks(x); ax.set_xticklabels(t.m, rotation=45, ha="right", fontsize=12); ax.set_ylim(30, 105); ax.set_ylabel("Revenue ÷ oracle revenue (%)")
+    v6t, v7t = 100 * t.v6.sum() / t.o1_floor1.sum(), 100 * t["duopoly.py"].sum() / t.o1_floor1.sum()
+    fig.text(0.66, 0.955, f"● v6: {v6t:.1f}%", color="#8A939D", fontsize=15, fontweight="bold"); fig.text(0.80, 0.955, f"● v7: {v7t:.1f}%", color=US, fontsize=15, fontweight="bold")
+    j = list(t.m).index("3FJLpg"); ax.annotate("copier: +37 points", (j, (t.v6p.iloc[j] + t.v7p.iloc[j]) / 2), xytext=(j + 1.3, 50), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=SOFT))
+    ax.set_title("Test bed, 21 matches: share of the oracle’s revenue", loc="left")
+    fig.tight_layout(); save(fig, "v8_oracle.png"); print("v6", v6t, "v7", v7t)
+    # 7) with vs without DP per match (same chart type)
+    t2 = t.assign(g=t.v7p - t.ndp).sort_values("v7p")
+    fig, ax = plt.subplots(figsize=(16, 5.2)); ax.grid(axis="x", visible=False)
+    gain = (t2.v7p - t2.ndp).clip(lower=0)
+    ax.bar(x, t2.ndp, 0.62, color="#C9CED4"); ax.bar(x, gain, 0.62, bottom=t2.ndp, color=US)
+    for xi, g_, v_ in zip(x, t2.g, t2.v7p):
+        if g_ > 1: ax.text(xi, v_ + 1.2, f"+{g_:.0f}", ha="center", fontsize=12, color=INK)
+    ax.set_xticks(x); ax.set_xticklabels(t2.m, rotation=45, ha="right", fontsize=12); ax.set_ylim(0, 105); ax.set_ylabel("Revenue ÷ oracle revenue (%)")
+    nd, wd = 100 * t2["nodp73.py"].sum() / t2.o1_floor1.sum(), v7t
+    fig.text(0.50, 0.955, f"▮ without DP: {nd:.1f}%", color="#8A939D", fontsize=15, fontweight="bold"); fig.text(0.70, 0.955, f"▮ added by DP → with DP: {wd:.1f}%", color=US, fontsize=15, fontweight="bold")
+    ax.set_title("Test bed, 21 matches: v7 without and with DP", loc="left")
+    fig.tight_layout(); save(fig, "v8_ww.png"); print("ww", nd, wd, 100 * (t2["duopoly.py"].sum() / t2["nodp73.py"].sum() - 1))
+    # 8) offline DP: seats left and revenue so far (swD6LR), and why
+    import testbed as tbm
+    tbm.set_data("v7"); Dd = tbm.load(); fits = json.load(open(tbm.FITS)); key = "v7/DeftDalmatian_2.csv/swD6LR"
+    th = np.array(fits[key]["theta"]); g = np.arange(18.0, 100.01, 1.0)
+    R = Dd[Dd.key == key].rival_eff.values.reshape(-1, 100)
+    typ = pd.Series(np.nanmedian(np.where(R < 200, R, np.nan), axis=0)).ffill().bfill().values
+    _, Pdp = O.dp_solve(th, typ, g, False); path = {}
+    for name in ["with", "without"]:
+        sl, left, rv, cum = 80.0, [], 0.0, []
+        for t_ in range(1, 101):
+            si = int(round(sl))
+            if si > 0:
+                p = Pdp[t_][si] if name == "with" else g[int(np.argmax(g * tbm.rate(th, g, typ[t_ - 1], (t_ - 1) / 99)))]
+                q = min(sl, float(tbm.rate(th, p, typ[t_ - 1], (t_ - 1) / 99))); sl -= q; rv += p * q
+            left.append(sl); cum.append(rv)
+        path[name] = (np.array(left), np.array(cum))
+    xx = pd.read_csv(os.path.join(PRES, "scarcity.csv")); oo = pd.read_csv(os.path.join(PRES, "dp_offline.csv")).groupby("match")[["dp", "sd"]].sum()
+    oo["gain"] = 100 * (oo.dp / oo.sd - 1); xx = xx.merge(oo.gain.reset_index(), on="match")
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5.0), gridspec_kw={"width_ratios": [1, 1, 1.2]})
+    dd = np.arange(1, 101)
+    ax[0].plot(dd, path["without"][0], color=ALT, lw=2.8); ax[0].plot(dd, path["with"][0], color=US, lw=2.8)
+    so = int(np.argmax(path["without"][0] < 0.5)) + 1
+    ax[0].text(so + 3, 9, f"without DP:\nsold out on day {so}", fontsize=13, color=ALT); ax[0].text(45, 52, "with DP", fontsize=14, color=US, fontweight="bold")
+    ax[0].set_title("Seats left (expected)", loc="left"); ax[0].set_xlabel("Day"); ax[0].set_ylabel("Seats left"); ax[0].set_ylim(0, 85); ax[0].set_xlim(1, 100)
+    ax[1].plot(dd, path["without"][1] / 1000, color=ALT, lw=2.8); ax[1].plot(dd, path["with"][1] / 1000, color=US, lw=2.8)
+    ax[1].text(98, path["with"][1][-1] / 1000 + 0.15, f"${path['with'][1][-1]:,.0f}", ha="right", fontsize=13, color=US, fontweight="bold")
+    ax[1].text(98, path["without"][1][-1] / 1000 - 0.45, f"${path['without'][1][-1]:,.0f}", ha="right", fontsize=13, color=ALT, fontweight="bold")
+    ax[1].set_title("Revenue so far (expected)", loc="left"); ax[1].set_xlabel("Day"); ax[1].set_ylabel("$ thousand"); ax[1].set_xlim(1, 100)
+    ax[1].set_ylim(0, path["with"][1][-1] / 1000 * 1.15)
+    a = ax[2]; a.set_xscale("log"); a.axvspan(1, 5, color=LIGHT, zorder=0)
+    a.scatter(xx.ratio, xx.gain, s=80, color=[US if g_ > 0.5 else GREY for g_ in xx.gain], zorder=3, edgecolor="white", linewidth=1)
+    a.text(0.055, 24, "fewer buyers than seats:\nDP = best price for today", fontsize=12.5, color=SOFT)
+    a.text(1.1, 3.5, "more buyers\nthan seats", fontsize=12.5, color=INK)
+    a.set_xlim(0.04, 4.5); a.set_ylim(-1.5, 30); a.set_xticks([0.1, 0.3, 1, 3]); a.set_xticklabels(["0.1", "0.3", "1", "3"])
+    a.set_xlabel("Seats the best price for today would sell ÷ 80"); a.set_ylabel("Revenue with DP vs without (%)"); a.set_title("All 21 matches", loc="left")
+    fig.tight_layout(); save(fig, "v8_dp.png"); print("swD6LR", path["with"][1][-1], path["without"][1][-1], so)
+    # 9) failures, same palette
+    fig, ax = plt.subplots(1, 2, figsize=(15, 4.8))
+    dfc = pd.read_csv(os.path.join(ROOT, "data", "v7.1", "DeftDalmatian_4.csv")); gq = dfc[dfc.competition_id == "3FJLpg"]
+    bq = gq.groupby(pd.cut(gq.price, [0, 18.5, 26], labels=["$18", "$25"]), observed=True).agg(sold=("demand", "mean"), n=("demand", "size"))
+    a = ax[0]; a.grid(axis="x", visible=False); a.bar([0, 1], bq.sold.values, color=[US, ALT], width=0.5)
+    for i_, (v_, n_) in enumerate(zip(bq.sold.values, bq.n.values)): a.text(i_, v_ + 0.02, f"{v_:.2f} seats a day\n({100 * n_ / len(gq):.0f}% of days)", ha="center", fontsize=13, color=INK)
+    a.set_xticks([0, 1]); a.set_xticklabels(["our price $18", "our price $25"]); a.set_ylim(0, 0.85); a.set_ylabel("Seats sold per day")
+    a.set_title("Run 2, 3FJLpg: a copier, buyers pay about $17", loc="left")
+    dfa = pd.read_csv(os.path.join(ROOT, "data", "v7", "DeftDalmatian_2.csv")); ga = dfa[dfa.competition_id == "3anhei"]
+    q = ga.groupby("selling_season").agg(us=("price", lambda p_: p_[p_ < 120].median()), rv=("price_competitor", lambda p_: p_[p_ < 200].median()))
+    a = ax[1]; a.plot(q.index, q.rv, color=GREY, lw=1.6, ls="--"); a.plot(q.index, q.us, color=US, lw=2.8)
+    a.text(101, 18, "us ($18 floor)", color=US, fontsize=13, va="center", fontweight="bold"); a.text(101, q.rv.iloc[-5:].mean(), "rival", color=SOFT, fontsize=13, va="center")
+    a.set_ylim(0, 35); a.set_xlim(1, 100); a.set_xlabel("Season"); a.set_ylabel("Median price ($)")
+    a.set_title("Run 1, 3anhei: the rival prices $10–$15, below our floor", loc="left")
+    fig.tight_layout(); save(fig, "v8_failures.png")
+
+
+if __name__ == "__main__" and "deck18" in sys.argv:
+    deck18_figures()
+
+
+def live_run3():
+    """Run 3 (data/v7.3, played by v7 = duopoly v7.3): share of the oracle, DeftDalmatian, own-account matches left out."""
+    US, GREY = "#00908A", "#9AA2AB"
+    OWN3 = {"32QMQ4", "3KJYU8"}
+    o3 = pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7.3.csv")); o3["m"] = o3.key.str.split("/").str[-1]
+    o3 = o3[o3.key.str.contains("DeftDalmatian") & ~o3.m.isin(OWN3)]
+    o6 = _no_own(pd.concat([pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7_DeftDalmatian_2.csv")),
+                            pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7.1_DeftDalmatian_4.csv"))]))
+    m3 = o3.groupby("m")[["actual", "o1_floor1"]].sum(); m3["p"] = 100 * m3.actual / m3.o1_floor1; m3 = m3.sort_values("p")
+    fig, ax = plt.subplots(1, 2, figsize=(16, 5.0), gridspec_kw={"width_ratios": [1, 1.15]})
+    a = ax[0]; a.grid(axis="x", visible=False); x = np.arange(len(m3))
+    a.bar(x, m3.p, 0.62, color=[("#C8703E" if k in ("3DW6rt", "EJ6jeo", "494U5Y") else US) for k in m3.index])
+    for xi, v in zip(x, m3.p): a.text(xi, max(v, 0) + 1.5, f"{v:.0f}", ha="center", fontsize=12, color=INK)
+    a.set_xticks(x); a.set_xticklabels(m3.index, rotation=45, ha="right", fontsize=12); a.set_ylim(0, 112); a.set_ylabel("Revenue ÷ oracle revenue (%)")
+    a.set_title("Run 3, v7 live: 10 matches", loc="left")
+    a.text(0.0, 104, "orange: rival below our $18 floor", fontsize=12.5, color="#B45F2E")
+    def curve(o):
+        e = o.groupby("season").apply(lambda g: g.actual.sum() / g.o1_floor1.sum()); return 100 * e.rolling(5, min_periods=1).mean()
+    c6, c3 = curve(o6), curve(o3)
+    b = ax[1]; b.plot(c6.index, c6.values, color=GREY, lw=2.6); b.plot(c3.index, c3.values, color=US, lw=3)
+    e6 = 100 * o6[o6.season == 1].actual.sum() / o6[o6.season == 1].o1_floor1.sum(); e3 = 100 * o3[o3.season == 1].actual.sum() / o3[o3.season == 1].o1_floor1.sum()
+    b.plot([1], [e6], "o", color=GREY, ms=8); b.plot([1], [e3], "o", color=US, ms=8)
+    b.text(3, e6 - 4, f"season 1: {e6:.0f}%", color="#7D8794", fontsize=13); b.text(3, e3 + 2, f"season 1: {e3:.0f}%", color=US, fontsize=13, fontweight="bold")
+    b.text(60, 70, "— run 3 (v7)", color=US, fontsize=14, fontweight="bold"); b.text(60, 66, "— runs 1–2 (v6)", color="#7D8794", fontsize=14)
+    b.set_ylim(60, 102); b.set_xlim(1, 100); b.set_xlabel("Season"); b.set_ylabel("% of oracle, 5-season average")
+    b.set_title("Each season, live", loc="left")
+    fig.tight_layout(); save(fig, "v8_live.png")
+    t3 = 100 * o3.actual.sum() / o3.o1_floor1.sum(); t6 = 100 * o6.actual.sum() / o6.o1_floor1.sum()
+    print("run3", t3, "v6 runs", t6, "s1", e3, e6, "late3", 100 * o3[o3.season > 1].actual.sum() / o3[o3.season > 1].o1_floor1.sum())
+
+
+if __name__ == "__main__" and "live3" in sys.argv:
+    live_run3()
