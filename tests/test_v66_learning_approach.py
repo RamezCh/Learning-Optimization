@@ -128,9 +128,9 @@ def test_choice_model_is_fitted_within_the_first_season():
     for t in range(1, 101):
         hist = np.array([own, riv]) if t > 1 else None
         p, info = duopoly.p(1, t, hist, np.array(dem) if t > 1 else None, True, info)
-        if t == 49:
+        if t == duopoly.EARLY_FIT_FROM - 1:                # v7.5: first fit on day 10 (before: day 50)
             assert not info.get("logit_fitted", False)
-        if t == 50:
+        if t == duopoly.EARLY_FIT_FROM:
             assert info.get("logit_fitted", False)
         q = int(min(80 - sum(dem), rng.poisson(_rate(p, 20.0, (t - 1) / 99.0, m=15.0))))
         own.append(p); riv.append(20.0); dem.append(q)

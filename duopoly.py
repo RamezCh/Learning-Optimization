@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.4).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.5).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -164,6 +164,14 @@ Architectural Overview:
    fitted willingness to pay alone could not trigger the low floor: when the rival is cheaper, our zero sales at $18
    are explained by the rival, so m is not identified and stays near the $35 prior. Not against a rival that follows
    our price down (as before).
+16. Season 1 and the floor (v7.5, after the presentation feedback). (a) In season 1 the choice model is fitted from
+   day 10 and refitted every 5 days until day 50 (before: first fit on day 50), except against a copier. Its prior
+   in season 1 is a typical market: n and k = the median of 198 fitted markets (data/v6.9-v7.4), about 1 buyer a day
+   instead of 0.35 (on real season-1 sales a day-10 fit with the old prior predicted 42% too few sales, with the new
+   one 5% too few; test bed season 1: +12.8% revenue). From season 2 the old prior is used again (the new one moved
+   fragile low-WTP matches). (b) The $5 floor applies whenever the rival keeps selling, whatever its price: the
+   v7.4 test "rival's usual price < $17" is gone, the DP decides (a floor that follows the rival's price lost 3-8%,
+   because in those markets the best price is far below the rival's).
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -193,6 +201,7 @@ LOW_SALES_SEASON_THRESHOLD: int = 42
 CAPACITY_SLACK: float = 0.9              # mu = 0 when expected demand <= 90% of seats left
 UNCONSTRAINED_FLOOR: float = 18.0        # lowest price in market-sized mode
 LOW_FLOOR: float = 5.0                    # v7.0: lowest price where buyers will not pay $18 ...
+LOW_FLOOR_FROM_DAY: int = 50              # v7.5: in season 1 the m test waits for day 50, as before v7.5
 LOW_FLOOR_M: float = 25.0                 # ... i.e. the fitted willingness-to-pay midpoint m is below $25
 RIVAL_INVENTORY_IN_DP = True              # v7.0: P(rival still has seats) from its estimated remaining seats, not history
 RIVAL_INV_MIN_SEASONS = 2                 # ... seasons of sell-out evidence needed to calibrate the estimate
@@ -201,6 +210,7 @@ LOW_FLOOR_NO_FOLLOWER = True              # ... no low floor against a rival tha
 LOW_FLOOR_CHEAP_RIVAL = True              # v7.4: low floor while the rival's usual price is below ours and it keeps selling
 CHEAP_RIVAL_MARGIN: float = 1.0           # ... "below" = rival's median price < UNCONSTRAINED_FLOOR - this
 CHEAP_RIVAL_SELLING_SHARE: float = 0.9    # ... counted on days the rival was still selling in >= 90% of seasons
+CHEAP_RIVAL_PRICE_TEST = False            # v7.5: off; v7.4 needed the rival's median price < $17
 CHEAP_RIVAL_MIN_DAYS = 50                 # ... and only if there are at least 50 such days (else it sells out early)
 
 
@@ -210,8 +220,10 @@ def _price_floor(state=None, theta=None) -> float:
     if state is not None and LOW_FLOOR_NO_FOLLOWER and _rival_follows(state):
         return UNCONSTRAINED_FLOOR          # a rival that follows us down would turn the low floor into a price war
     if state is not None and LOW_FLOOR_CHEAP_RIVAL and _cheap_rival_keeps_selling(state):
-        return LOW_FLOOR
+        return LOW_FLOOR                    # v7.5: whenever the rival keeps selling, whatever its price (the DP decides)
     if theta is None and state is not None and state.get("logit_fitted", False):
+        if state.get("last_season_seen", 1) == 1 and state.get("period_now", TOTAL_SELLING_PERIODS) < LOW_FLOOR_FROM_DAY:
+            return UNCONSTRAINED_FLOOR      # v7.5: the early season-1 fits (from day 10) do not move the floor
         theta = state.get("logit_theta")
     if theta is not None and np.exp(theta[1]) < LOW_FLOOR_M:
         return LOW_FLOOR
@@ -228,6 +240,8 @@ def _cheap_rival_keeps_selling(state) -> bool:
     selling = share >= CHEAP_RIVAL_SELLING_SHARE
     if selling.sum() < CHEAP_RIVAL_MIN_DAYS:
         return False
+    if not CHEAP_RIVAL_PRICE_TEST:
+        return True                         # v7.5: no $17 switch
     med = np.nanmedian(prof[selling])
     return bool(np.isfinite(med) and med < UNCONSTRAINED_FLOOR - CHEAP_RIVAL_MARGIN)
 
@@ -251,10 +265,14 @@ COPIER_MIN_DAYS: int = 30                # days held in a season before its reve
 # (m = willingness-to-pay midpoint, b = price sensitivity). Unlike the linear model it can
 # learn from days with zero sales. Weak priors (penalty weights) keep it identified early on.
 LOGIT_PRIOR: Tuple[float, float, float, float] = (np.log(0.35), np.log(35.0), np.log(0.25), 0.6)
+LOGIT_PRIOR_S1: Tuple[float, float, float, float] = (-0.0436, np.log(35.0), np.log(0.25), 0.6374)   # v7.5, season 1 only: n and k = median of 198 fitted markets; m, b as before
 LOGIT_PRIOR_WEIGHT: Tuple[float, float, float, float] = (1.0, 1.0, 5.0, 5.0)
+LOGIT_PRIOR_WEIGHT_S1: Tuple[float, float, float, float] = (0.626, 1.0, 5.0, 5.0)  # v7.5: n weight 1 / (2 sd^2) of those fits
 LOGIT_WINDOW: int = 3000
 LOGIT_REFIT_EVERY: int = 25            # in-season refit interval (days)
-LOGIT_MIN_OBS: int = 45                # days of own data before the choice model is fitted (v6.5: 80,
+EARLY_FIT_FROM: int = 10                # v7.5: in season 1 fit the choice model from day 10 ...
+EARLY_REFIT_EVERY: int = 5             # ... and refit every 5 days until day 50 (then every 25 as before)
+LOGIT_MIN_OBS: int = 9                 # days of own data before the choice model is fitted (v6.5: 80,
                                        # i.e. not before day 100 of season 1; since v6.6 day 50 of season 1)
 LOGIT_M_MAX: float = 150.0             # v6.7: bound on the willingness-to-pay midpoint m in the fit ($), see
                                        # docstring 10c. The course model's highest willingness to pay is $150.
@@ -381,7 +399,8 @@ def p(
 
     # 5b. v6.4: refresh the demand model every 25 days, then ask whether capacity binds:
     # expected demand for the rest of the season at revenue-maximising prices vs seats left.
-    if period % LOGIT_REFIT_EVERY == 0:
+    if period % LOGIT_REFIT_EVERY == 0 or (current_selling_season == 1 and EARLY_FIT_FROM <= period < 50 and period % EARLY_REFIT_EVERY == 0
+                                               and not _rival_is_copier(state)):
         _fit_logit_demand(state)
     state["unconstrained"] = _capacity_is_slack(period, remaining_capacity, state)
     state["seats_left_now"] = remaining_capacity
@@ -1028,8 +1047,9 @@ def _fit_logit_demand(state: Dict[str, Any]) -> None:
     try:
         data = np.array(history[-LOGIT_WINDOW:], dtype=float)
         price, rival, tau, sold = data[:, 0], data[:, 0] + data[:, 1], data[:, 2], data[:, 3]
-        prior = np.array(LOGIT_PRIOR)
-        weight = np.array(LOGIT_PRIOR_WEIGHT)
+        first = state.get("last_season_seen", 1) == 1          # v7.5: a typical market as prior in season 1 only
+        prior = np.array(LOGIT_PRIOR_S1 if first else LOGIT_PRIOR)
+        weight = np.array(LOGIT_PRIOR_WEIGHT_S1 if first else LOGIT_PRIOR_WEIGHT)
 
         def neg_log_lik(theta):
             lam = _logit_rate(theta, price, rival, tau) + 1e-12

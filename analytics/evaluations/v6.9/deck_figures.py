@@ -967,7 +967,7 @@ def deck18_figures():
     days = s.day.values; tau = (days - 1) / 99.0; plan = 80 * (0.85 * tau + 0.15 * tau ** 2); sold = 80 - s.left.values
     b = ax[1]; b.axvspan(1, f0 - 0.5, color=LIGHT, zorder=0); b.text(25, 74, "days 1–49", ha="center", fontsize=13, color=SOFT)
     b.plot(days, plan, color=BL, lw=2.6, ls="--"); b.plot(days, sold, color=US, lw=2.8)
-    b.text(70, plan[69] + 3, "plan (booking curve)", color=BL, fontsize=14, ha="right"); b.text(99, sold[-1] - 16, "seats sold", color=US, fontsize=14, ha="right", fontweight="bold")
+    b.text(70, plan[69] + 3, "plan (target curve)", color=BL, fontsize=14, ha="right"); b.text(99, sold[-1] - 16, "seats sold", color=US, fontsize=14, ha="right", fontweight="bold")
     b.annotate(f"day 49: {int(sold[f0 - 2])} sold,\nplan {plan[f0 - 2]:.0f}", (f0 - 1, sold[f0 - 2]), xytext=(55, 8), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=SOFT))
     b.set_xlim(1, 100); b.set_ylim(0, 82); b.set_xlabel("Day"); b.set_ylabel("Seats sold so far"); b.set_title("Seats sold vs the plan, whole season 1", loc="left")
     fig.tight_layout(); save(fig, "v8_before50.png"); print("day49", sold[f0 - 2], plan[f0 - 2])
@@ -1152,3 +1152,201 @@ def live_run3():
 
 if __name__ == "__main__" and "live3" in sys.argv:
     live_run3()
+
+
+def live_run34():
+    """Runs 3 and 4 live, DeftDalmatian, own-account matches left out.
+    Run 3 = data/v7.3 (v7), run 4 = data/v7.4 (v7 + lower floor against a cheap rival that keeps selling)."""
+    US, R4, GREY, ORG = "#00908A", "#3F6FB5", "#9AA2AB", "#C8703E"
+    def load(v, own):
+        o = pd.read_csv(os.path.join(ROOT, "analytics", f"oracle_{v}.csv")); o["m"] = o.key.str.split("/").str[-1]
+        return o[o.key.str.contains("DeftDalmatian") & ~o.m.isin(own)]
+    o3 = load("v7.3", {"32QMQ4", "3KJYU8"}); o4 = load("v7.4", {"3uyjPe", "86BbMV"})
+    o6 = _no_own(pd.concat([pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7_DeftDalmatian_2.csv")),
+                            pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7.1_DeftDalmatian_4.csv"))]))
+    CHEAP = {"3DW6rt", "EJ6jeo", "494U5Y", "3p9F8x", "i6mPKf"}
+    def per(o):
+        m = o.groupby("m")[["actual", "o1_floor1"]].sum(); m["p"] = 100 * m.actual / m.o1_floor1; return m.sort_values("p")
+    m3, m4 = per(o3), per(o4)
+    fig, ax = plt.subplots(1, 2, figsize=(16, 5.0), gridspec_kw={"width_ratios": [1.3, 1]})
+    a = ax[0]; a.grid(axis="x", visible=False)
+    x3 = np.arange(len(m3)); x4 = np.arange(len(m4)) + len(m3) + 1.2
+    for xs, m, base in ((x3, m3, US), (x4, m4, R4)):
+        a.bar(xs, m.p, 0.62, color=[(ORG if k in CHEAP else base) for k in m.index])
+        for xi, v in zip(xs, m.p): a.text(xi, max(v, 0) + 1.5, f"{v:.0f}", ha="center", fontsize=11.5, color=INK)
+    a.set_xticks(np.r_[x3, x4]); a.set_xticklabels(list(m3.index) + list(m4.index), rotation=45, ha="right", fontsize=11.5)
+    a.axvline(len(m3) + 0.1, color="#D5D9DE", lw=1.2)
+    a.set_ylim(0, 118); a.set_ylabel("Revenue ÷ oracle revenue (%)")
+    a.text(-0.4, 110, "Run 3 · v7", color=US, fontsize=14, fontweight="bold")
+    a.text(x4[0] - 0.4, 110, "Run 4 · v7 + lower floor", color=R4, fontsize=14, fontweight="bold")
+    a.set_title("Per match, live   (orange: rival below our $18 floor)", loc="left", fontsize=15)
+    def curve(o):
+        e = o.groupby("season").apply(lambda g: g.actual.sum() / g.o1_floor1.sum()); return 100 * e.rolling(5, min_periods=1).mean()
+    b = ax[1]
+    for o, c, lw, lab in ((o6, GREY, 2.4, "runs 1–2 · v6"), (o3, US, 2.8, "run 3 · v7"), (o4, R4, 2.8, "run 4 · v7 + lower floor")):
+        cc = curve(o); b.plot(cc.index, cc.values, color=c, lw=lw, label=lab)
+    b.legend(loc="lower right", frameon=False, fontsize=13)
+    b.set_ylim(60, 102); b.set_xlim(1, 100); b.set_xlabel("Season"); b.set_ylabel("% of oracle, 5-season average")
+    b.set_title("Each season, live", loc="left")
+    fig.tight_layout(); save(fig, "v9_live34.png")
+    def tot(o, sel=None):
+        if sel is not None: o = o[o.m.isin(sel)]
+        return 100 * o.actual.sum() / o.o1_floor1.sum()
+    o6 = o6.assign(m=o6.key.str.split("/").str[-1])
+    for n, o in (("v6", o6), ("run3", o3), ("run4", o4)):
+        s1 = o[o.season == 1]
+        print(n, "all %.1f" % tot(o), "s1 %.1f" % (100 * s1.actual.sum() / s1.o1_floor1.sum()),
+              "cheap %.1f" % tot(o, CHEAP), "other %.1f" % tot(o[~o.m.isin(CHEAP)]), "late %.1f" % tot(o[o.season > 1]))
+
+
+if __name__ == "__main__" and "live34" in sys.argv:
+    live_run34()
+
+
+def live_v10():
+    """Dec 7: live run 3 (v7) and run 4 (v7 + lower floor), DeftDalmatian, own-account matches left out. Explicit legends."""
+    from matplotlib.patches import Patch
+    from matplotlib.lines import Line2D
+    US, R4, GREY, ORG = "#00908A", "#3F6FB5", "#9AA2AB", "#C8703E"
+    plt.rcParams.update({"grid.color": "#ECEEF0", "axes.edgecolor": "#C9CED4", "axes.titlesize": 17})
+    def load(v, own):
+        o = pd.read_csv(os.path.join(ROOT, "analytics", f"oracle_{v}.csv")); o["m"] = o.key.str.split("/").str[-1]
+        return o[o.key.str.contains("DeftDalmatian") & ~o.m.isin(own)]
+    o3 = load("v7.3", {"32QMQ4", "3KJYU8"}); o4 = load("v7.4", {"3uyjPe", "86BbMV"})
+    o6 = _no_own(pd.concat([pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7_DeftDalmatian_2.csv")),
+                            pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7.1_DeftDalmatian_4.csv"))]))
+    CHEAP = {"3DW6rt", "EJ6jeo", "494U5Y", "3p9F8x", "i6mPKf"}
+    def per(o):
+        m = o.groupby("m")[["actual", "o1_floor1"]].sum(); m["p"] = 100 * m.actual / m.o1_floor1; return m.sort_values("p")
+    def bars(a, m, base, title):
+        a.grid(axis="x", visible=False); x = np.arange(len(m))
+        a.bar(x, m.p, 0.62, color=[(ORG if k in CHEAP else base) for k in m.index])
+        for xi, v in zip(x, m.p): a.text(xi, max(v, 0) + 1.5, f"{v:.0f}%", ha="center", fontsize=12, color=INK)
+        a.set_xticks(x); a.set_xticklabels(m.index, rotation=40, ha="right", fontsize=12.5); a.set_ylim(0, 128); a.set_yticks(range(0, 101, 20))
+        a.set_ylabel("Our revenue ÷ oracle’s (%)"); a.set_title(title, loc="left")
+        a.legend(handles=[Patch(color=base, label="rival at or above our $18 floor"), Patch(color=ORG, label="rival below our $18 floor")],
+                 loc="upper left", ncol=2, fontsize=12.5, frameon=False, handlelength=1.2, columnspacing=1.2)
+    def curve(o):
+        e = o.groupby("season").apply(lambda g: g.actual.sum() / g.o1_floor1.sum()); return 100 * e.rolling(5, min_periods=1).mean()
+    # run 3
+    m3 = per(o3)
+    fig, ax = plt.subplots(1, 2, figsize=(16, 5.1), gridspec_kw={"width_ratios": [1.15, 1]})
+    bars(ax[0], m3, US, "Run 3, each match (100 seasons)")
+    b = ax[1]; c6, c3 = curve(o6), curve(o3)
+    b.plot(c6.index, c6.values, color=GREY, lw=2.6, label="runs 1–2 · v6 (other rivals)"); b.plot(c3.index, c3.values, color=US, lw=3, label="run 3 · v7")
+    for o, c, ty in ((o6, "#7D8794", 66), (o3, US, 77)):
+        s1 = o[o.season == 1]; e = 100 * s1.actual.sum() / s1.o1_floor1.sum(); b.plot([1], [e], "o", color=c, ms=8)
+        b.annotate(f"season 1: {e:.0f}%", (1.5, e), xytext=(14, ty), color=c, fontsize=13, fontweight="bold", arrowprops=dict(arrowstyle="->", color=c, lw=1.2))
+    b.legend(loc="lower right", fontsize=13); b.set_ylim(60, 102); b.set_xlim(1, 100); b.set_xlabel("Season")
+    b.set_ylabel("Our revenue ÷ oracle’s (%)"); b.set_title("Each season, all matches together (5-season average)", loc="left", fontsize=16)
+    fig.tight_layout(); save(fig, "v10_live3.png")
+    # run 4
+    m4 = per(o4)
+    fig, ax = plt.subplots(1, 2, figsize=(16, 5.1), gridspec_kw={"width_ratios": [1, 1]})
+    bars(ax[0], m4, R4, "Run 4, each match (100 seasons)")
+    def tot(o): return 100 * o.actual.sum() / o.o1_floor1.sum()
+    g = {"rival below\nour $18 floor\n(3 vs 2 matches)": (tot(o3[o3.m.isin(CHEAP)]), tot(o4[o4.m.isin(CHEAP)]), 3, 2),
+         "all other\nmatches\n(7 vs 5)": (tot(o3[~o3.m.isin(CHEAP)]), tot(o4[~o4.m.isin(CHEAP)]), 7, 5),
+         "all\nmatches\n(10 vs 7)": (tot(o3), tot(o4), 10, 7)}
+    b = ax[1]; b.grid(axis="x", visible=False); x = np.arange(len(g)); w = 0.36
+    for i, (k, (v3, v4, n3, n4)) in enumerate(g.items()):
+        b.bar(i - w / 2 - 0.01, v3, w, color=US); b.bar(i + w / 2 + 0.01, v4, w, color=R4)
+        b.text(i - w / 2, v3 + 1.5, f"{v3:.1f}%", ha="center", fontsize=12, color=INK)
+        b.text(i + w / 2, v4 + 1.5, f"{v4:.1f}%", ha="center", fontsize=12, color=INK)
+    b.set_xticks(x); b.set_xticklabels(list(g), fontsize=13); b.set_ylim(0, 128); b.set_yticks(range(0, 101, 20)); b.set_ylabel("Our revenue ÷ oracle’s (%)")
+    b.legend(handles=[Patch(color=US, label="run 3 · v7 ($18 floor)"), Patch(color=R4, label="run 4 · v7 + lower floor")], loc="upper left", fontsize=12.5,
+             ncol=2, frameon=False, handlelength=1.2)
+    b.set_title("Run 3 vs run 4, by type of rival", loc="left")
+    fig.tight_layout(); save(fig, "v10_live4.png")
+    print({k: v for k, v in g.items()})
+
+
+if __name__ == "__main__" and "live10" in sys.argv:
+    live_v10()
+
+
+def deck19_figures():
+    """Dec 7 (2): slide 3 left plot shows the rival's 5-day average and the $58 line; slide 4 left plot explains the average."""
+    from scipy.stats import poisson
+    US, ALT, BL, GREY, LIGHT = "#00908A", "#C8703E", "#3F6FB5", "#A7B0BA", "#EEF3F3"
+    plt.rcParams.update({"grid.color": "#ECEEF0", "axes.edgecolor": "#C9CED4", "axes.titlesize": 17})
+    d = pd.read_csv(os.path.join(PRES, "s1_UbkncK.csv")); s = d[d.season == 1]; f0 = int(s[s.fitted].day.min())
+    z = s[s.day < f0].copy(); r = z.rival.where(z.rival < 200)
+    z["avg5"] = r.shift(1).rolling(5, min_periods=1).mean()
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.0))
+    a = ax[0]
+    on = (z.avg5 >= 58).values; days = z.day.values
+    for i, dday in enumerate(days):
+        if on[i]: a.axvspan(dday - 0.5, dday + 0.5, color="#FBEBDD", zorder=0, lw=0)
+    a.axhline(58, color=ALT, ls=":", lw=1.4); a.text(49.6, 58, "$58", color=ALT, fontsize=12.5, va="center")
+    a.axhline(46, color=SOFT, ls=":", lw=1.0); a.text(49.6, 46, "$46", color=SOFT, fontsize=12.5, va="center")
+    a.plot(z.day, r, color=GREY, lw=1.3, ls="--", label="rival’s price")
+    a.plot(z.day, z.avg5, color=ALT, lw=2.2, label="rival’s 5-day average")
+    a.plot(z.day, z.logged, color=US, lw=2.8, label="our price")
+    a.legend(loc="upper center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=12, frameon=False, handlelength=1.6, columnspacing=1.0)
+    a.set_ylim(0, 108); a.set_xlim(1, 49); a.set_xlabel("Day  (shaded: 5-day average ≥ $58 → Rule 1)"); a.set_ylabel("Price ($)")
+    a.set_title("Prices, days 1–49", loc="left")
+    dd = s.day.values; tau = (dd - 1) / 99.0; plan = 80 * (0.85 * tau + 0.15 * tau ** 2); sold = 80 - s.left.values
+    b = ax[1]; b.axvspan(1, f0 - 0.5, color=LIGHT, zorder=0); b.text(25, 74, "days 1–49", ha="center", fontsize=13, color=SOFT)
+    b.plot(dd, plan, color=BL, lw=2.6, ls="--"); b.plot(dd, sold, color=US, lw=2.8)
+    b.text(70, plan[69] + 3, "plan (target curve)", color=BL, fontsize=14, ha="right"); b.text(99, sold[-1] - 16, "seats sold", color=US, fontsize=14, ha="right", fontweight="bold")
+    b.annotate(f"day 49: {int(sold[f0 - 2])} sold,\nplan {plan[f0 - 2]:.0f}", (f0 - 1, sold[f0 - 2]), xytext=(55, 8), fontsize=13, color=INK, arrowprops=dict(arrowstyle="->", color=SOFT))
+    b.set_xlim(1, 100); b.set_ylim(0, 82); b.set_xlabel("Day"); b.set_ylabel("Seats sold so far"); b.set_title("Seats sold vs the plan, whole season 1", loc="left")
+    fig.tight_layout(); save(fig, "v11_before50.png")
+    above = z[(z.logged > 46.01)]
+    print("days above $46:", len(above), "max avg5 then", above.avg5.max().round(1), "| rule-1 days:", on.sum(), "max price then", z.logged[on].max())
+    # slide 4
+    n, m, b_, k = np.exp(TH[0]), np.exp(TH[1]), np.exp(TH[2]), TH[3]
+    fig, ax = plt.subplots(1, 2, figsize=(15, 5.0), gridspec_kw={"width_ratios": [1, 1.25]})
+    a = ax[0]; a.grid(axis="x", visible=False)
+    cats = ["0", "1", "2", "3+"]; x = np.arange(4); w = 0.38
+    for j, (lam_, col, lab) in enumerate(((n, "#9FD3CF", "day 1"), (n * np.exp(k), US, "day 100"))):
+        pm = [poisson.pmf(0, lam_), poisson.pmf(1, lam_), poisson.pmf(2, lam_), 1 - poisson.cdf(2, lam_)]
+        a.bar(x + (j - 0.5) * (w + 0.02), 100 * np.array(pm), w, color=col, label=f"{lab}: average {lam_:.1f} buyers")
+        for xi, v in zip(x + (j - 0.5) * (w + 0.02), pm): a.text(xi, 100 * v + 1.2, f"{100 * v:.0f}%", ha="center", fontsize=12, color=INK)
+    a.set_xticks(x); a.set_xticklabels(cats); a.set_xlabel("Buyers who come that day (whole number)"); a.set_ylabel("Share of days (%)")
+    a.set_ylim(0, 52); a.legend(loc="upper right", fontsize=12.5, frameon=False)
+    a.set_title("Buyers per day: random, around an average", loc="left")
+    P = np.arange(10, 100.5, 0.5); wu = np.exp(b_ * (m - P)); wr = np.exp(b_ * (m - 51.0)); tot = 1 + wu + wr
+    a = ax[1]; a.plot(P, 100 * wu / tot, color=US, lw=3); a.plot(P, 100 * wr / tot, color=ALT, lw=3); a.text(22, 92, "buy from us", color=US, fontsize=14, fontweight="bold"); a.text(70, 92, "buy from the rival", color=ALT, fontsize=14, fontweight="bold")
+    a.axvline(51, color=SOFT, ls=":", lw=1.2); a.text(52, 50, "rival’s price $51", fontsize=13, color=SOFT)
+    a.set_xlim(10, 100); a.set_ylim(0, 102); a.set_xlabel("Our price ($)"); a.set_ylabel("Share of buyers (%)"); a.set_title("What a buyer chooses, by our price", loc="left")
+    fig.tight_layout(); save(fig, "v11_demand.png"); print("n", n, "day100", n * np.exp(k))
+
+
+if __name__ == "__main__" and "deck19" in sys.argv:
+    deck19_figures()
+
+
+def live4_v11():
+    """Dec 7 (2): run 4 per match + counterfactual replay (same buyers, rival's real prices): $18 floor vs lower floor."""
+    from matplotlib.patches import Patch
+    US, R4, GREY, ORG = "#00908A", "#3F6FB5", "#B5BCC4", "#C8703E"
+    plt.rcParams.update({"grid.color": "#ECEEF0", "axes.edgecolor": "#C9CED4", "axes.titlesize": 17})
+    o = pd.read_csv(os.path.join(ROOT, "analytics", "oracle_v7.4.csv")); o["m"] = o.key.str.split("/").str[-1]
+    o = o[o.key.str.contains("DeftDalmatian") & ~o.m.isin({"3uyjPe", "86BbMV"})]
+    CHEAP = {"3p9F8x", "i6mPKf"}
+    m = o.groupby("m")[["actual", "o1_floor1"]].sum(); m["p"] = 100 * m.actual / m.o1_floor1; m = m.sort_values("p")
+    fig, ax = plt.subplots(1, 2, figsize=(16, 5.1), gridspec_kw={"width_ratios": [1.15, 1]})
+    a = ax[0]; a.grid(axis="x", visible=False); x = np.arange(len(m))
+    a.bar(x, m.p, 0.62, color=[(ORG if k in CHEAP else R4) for k in m.index])
+    for xi, v in zip(x, m.p): a.text(xi, v + 1.5, f"{v:.0f}%", ha="center", fontsize=12, color=INK)
+    a.set_xticks(x); a.set_xticklabels(m.index, rotation=40, ha="right", fontsize=12.5); a.set_ylim(0, 128); a.set_yticks(range(0, 101, 20))
+    a.set_ylabel("Our revenue ÷ oracle’s (%)"); a.set_title("Run 4 live, each match (100 seasons)", loc="left")
+    a.legend(handles=[Patch(color=R4, label="rival at or above our $18 floor"), Patch(color=ORG, label="rival below our $18 floor")], loc="upper left", ncol=2, fontsize=12.5, frameon=False, handlelength=1.2)
+    t = pd.read_csv(os.path.join(ROOT, "analytics", "evaluations", "v7.4", "tb_v74_dd.csv")); t["m"] = t.key.str.split("/").str[-1]
+    t = t.set_index("m").loc[["i6mPKf", "3p9F8x"]]
+    b = ax[1]; b.grid(axis="x", visible=False); xx = np.arange(2); w = 0.36
+    for i, (k, r) in enumerate(t.iterrows()):
+        h, l = r["duopoly.py"] / 1000, r["v74.py"] / 1000
+        b.bar(i - w / 2 - 0.01, h, w, color=GREY); b.bar(i + w / 2 + 0.01, l, w, color=R4)
+        b.text(i - w / 2, h + 1.5, f"${h:.0f}k", ha="center", fontsize=13, color=INK); b.text(i + w / 2, l + 1.5, f"${l:.0f}k", ha="center", fontsize=13, color=INK, fontweight="bold")
+        b.text(i, max(h, l) + 9, f"{100 * (l / h - 1):+.0f}%", ha="center", fontsize=14, color=R4, fontweight="bold")
+    b.set_xticks(xx); b.set_xticklabels(["i6mPKf", "3p9F8x"]); b.set_ylim(0, 112); b.set_ylabel("Revenue, 100 seasons ($ thousand)")
+    b.legend(handles=[Patch(color=GREY, label="held at $18 (v7)"), Patch(color=R4, label="lower floor (as played)")], loc="upper right", fontsize=12.5, frameon=False, handlelength=1.2)
+    b.set_title("Same buyers, same rival prices: replayed", loc="left")
+    fig.tight_layout(); save(fig, "v11_live4.png")
+
+
+if __name__ == "__main__" and "live11" in sys.argv:
+    live4_v11()

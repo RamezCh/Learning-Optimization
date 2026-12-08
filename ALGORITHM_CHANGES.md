@@ -1474,3 +1474,38 @@ The two worse matches (data/v6.9 4UdSrL, 3Vqeed, âˆ’0.9% each) already sold 37â€
 ### 31.4 Files
 
 `duopoly.py` (v7.4), `analytics/experiments/duopoly_v73.py` (previous version), `tests/test_v74_cheap_rival_floor.py` (7 tests), `analytics/evaluations/v7.3/` (run 3 oracle, test beds, traces).
+
+---
+
+## 32. v7.5: Season 1 From Day 10, a Typical-Market Prior, a $5 Floor While the Rival Keeps Selling (presentation feedback)
+
+### 32.1 Why
+
+Feedback on the presentation: improve the first 50 days of season 1, maybe use the demand model earlier instead of the rules; fix the floor; look at monopoly in the 1% match. Until v7.4 season 1 ran on the target curve and hand rules until the first model fit on day 50 (71-85% of the oracle live), and the $5 floor needed a rival whose usual price was below $17 (an on/off switch).
+
+### 32.2 Change
+
+| # | Change | Flag |
+| :---: | :--- | :--- |
+| 1 | Season 1: choice model fitted from day 10, refitted every 5 days until day 50 (not against a copier) | `EARLY_FIT_FROM`, `EARLY_REFIT_EVERY` |
+| 2 | Season-1 prior = a typical market: ln n and k = median of 198 fitted markets (n = 0.96 buyers/day instead of 0.35), weight on ln n = 1/(2 sd^2); from season 2 the old prior | `LOGIT_PRIOR_S1`, `LOGIT_PRIOR_WEIGHT_S1` |
+| 3 | $5 floor whenever the rival keeps selling (>= 50 days with >= 90% of seasons selling), whatever its price; not against a follower (as before) | `CHEAP_RIVAL_PRICE_TEST = False` |
+| 4 | In season 1 the low floor from the fitted m waits for day 50 (as before), so the early fits do not flip the floor | `LOW_FLOOR_FROM_DAY` |
+
+### 32.3 Evidence
+
+| Check | Result |
+| :--- | :--- |
+| Real season-1 sales, fit on days 1-9, predict days 10-49 (198 matches) | old prior -42% sales, new prior -5% (full-data fit: +11%) |
+| Test bed season 1, 5 seeds, 198 matches | fit from day 10 +12.8%, day 20 +11.4%, day 30 +9.0%, prior only from day 1 +7.4% (worst -55%); v7.5 +12.1% |
+| Floor that follows the rival (price - $1 / - $3), 40 seasons, 52 cheap-rival matches | -3% to -8%, worst match -80%: rejected |
+| $5 floor while the rival keeps selling, same matches | +7.9 / +1.5 / +0.4% (data/v7.4 / v7.3 / v7.1) |
+| Same, all other matches (data/v7.4, v7.3) | -0.26 / 0.00% |
+| Full test bed, 100 seasons, 198 matches, v7.5 (without change 4) vs v7.4 | +0.18% (65 better / 25 worse); +0.31% without own-account matches; DeftDalmatian +0.29% |
+| Seed check of the 34 matches that moved > 3% | 21 better in all 3 seeds (+2% to +17%), 2 worse in all 3 (3Jikgy -4.5%, 4AarLD -3.0%), 11 change sign |
+
+Rejected: the learned prior in every season (it pulled fragile low-willingness-to-pay matches, data/v7.1 4LhNEv -20%); the day-10 fit against copiers (data/v7.1 XPwnMb). Monopoly (analytics/evaluations/v7.5/monopoly_check.py): the 1% match never had a monopoly (the rival kept seats on all 10,000 days); on 26 matches with monopoly days the model with the rival removed predicts 34% too many sales, a separate regression on monopoly days fits best (+1.9%). Monopoly days are 2.8% of revenue, so no change yet.
+
+### 32.4 Files
+
+`duopoly.py` (v7.5), `analytics/experiments/duopoly_v74.py` (previous version), `tests/test_v75_season1_floor.py` (6 tests), updated `tests/test_v66_learning_approach.py` (first fit day 10) and `tests/test_v74_cheap_rival_floor.py` (no $17 test), `analytics/evaluations/v7.5/`, run 4 in `analytics/evaluations/v7.4/`. Unit tests: 108 passed (the data-integrity tests need the untracked data files).

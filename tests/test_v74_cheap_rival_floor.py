@@ -19,12 +19,12 @@ def test_cheap_rival_that_sells_out_early_keeps_18():
     assert D._price_floor(_state(np.full(100, 1.0), share)) == D.UNCONSTRAINED_FLOOR
 
 
-def test_rival_above_floor_keeps_18():
-    assert D._price_floor(_state(np.full(100, 30.0), np.ones(100))) == D.UNCONSTRAINED_FLOOR
+def test_rival_above_floor_gets_low_floor_since_v75():
+    assert D._price_floor(_state(np.full(100, 30.0), np.ones(100))) == D.LOW_FLOOR     # v7.5: no $17 test
 
 
-def test_rival_just_below_margin_keeps_18():
-    assert D._price_floor(_state(np.full(100, 17.5), np.ones(100))) == D.UNCONSTRAINED_FLOOR
+def test_rival_just_below_margin_gets_low_floor_since_v75():
+    assert D._price_floor(_state(np.full(100, 17.5), np.ones(100))) == D.LOW_FLOOR
 
 
 def test_follower_keeps_18():
