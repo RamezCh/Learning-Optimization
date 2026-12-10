@@ -126,6 +126,27 @@ def _module(path):
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 
 
+RIVAL_SEATS = bool(int(os.environ.get("RIVAL_SEATS", "0")))   # v7.6: simulate the rival's 80 seats instead of replaying its sell-out days
+
+
+def rival_rate(theta, r, p, tau):
+    n, m, b, k = np.exp(theta[0]), np.exp(theta[1]), np.exp(theta[2]), theta[3]
+    eo, er = np.exp(np.clip(b * (m - p), -50, 50)), np.exp(np.clip(b * (m - r), -50, 50))
+    return n * np.exp(k * tau) * er / (1 + eo + er)
+
+
+def _rival_rho(theta, rivals, caps):
+    """Scale of the rival's sales: 80 / model sales before its observed sell-out day (median over seasons, >= 3)."""
+    ratios = []
+    for s in range(rivals.shape[0]):
+        out = np.where(~caps[s].astype(bool))[0]
+        if len(out) == 0 or out[0] == 0: continue
+        d = out[0]; r = rivals[s, :d]; tau = np.arange(d) / 99.0
+        tot = rival_rate(theta, r, r, tau).sum()
+        if tot > 1: ratios.append(80.0 / tot)
+    return float(np.median(ratios)) if len(ratios) >= 3 else None
+
+
 def _play(args):
     global _D
     path, key, seed, fit, n_seasons, mode = args
@@ -136,13 +157,15 @@ def _play(args):
     g = _D[_D.key == key]
     rivals = g.price_competitor.values.reshape(-1, 100); caps = g.cap.values.reshape(-1, 100)
     mod = _module(path); theta, copier = fit["theta"], fit["copier"]
+    rho = _rival_rho(theta, rivals, caps) if (RIVAL_SEATS and not copier) else None
     info, rev, seats = None, [], []
     for s in range(1, (n_seasons or rivals.shape[0]) + 1):
         rng = np.random.default_rng(seed * 100003 + s * 7919 + zlib.crc32(key.encode()) % 9973)
         draws = rng.random(100); own, riv, sold, left = [], [], [], 80
+        rdraws = rng.random(100); rleft = 80
         crng = np.random.default_rng(seed * 7 + s)
         for t in range(1, 101):
-            cap = True if copier else bool(caps[s - 1, t - 1])
+            cap = True if copier else (rleft > 0 if rho is not None else bool(caps[s - 1, t - 1]))
             r = copier_price(COPIER_MODE, own, float(rivals[s - 1, t - 1]), t, crng) if (copier and t > 1) \
                 else float(rivals[s - 1, t - 1])
             hist = np.array([own, riv]) if t > 1 else None
@@ -150,6 +173,9 @@ def _play(args):
             price = float(price)
             r_eff = r if (cap and r < 200) else 1000.0
             q = int(min(left, poisson.ppf(draws[t - 1], rate(theta, price, r_eff, (t - 1) / 99.0)))) if left > 0 else 0
+            if rho is not None and rleft > 0:          # endogenous rival seats: its buyers come from the same choice model
+                lr = rho * rival_rate(theta, r, price, (t - 1) / 99.0)
+                rleft -= int(min(rleft, poisson.ppf(rdraws[t - 1], lr)))
             left -= q; own.append(price); riv.append(r); sold.append(q)
         mod.p(s, 101, np.array([own, riv]), np.array(sold), caps[s - 1, -1], info)
         rev.append(float(np.dot(own, sold))); seats.append(int(sum(sold)))

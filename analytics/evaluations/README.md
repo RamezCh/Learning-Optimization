@@ -14,6 +14,7 @@ The current evaluation is [`EVALUATION.md`](../../EVALUATION.md); the change log
 | [`v7.3/`](v7.3/) | v7.3 live, v7.4 | data/v7.3 (run 3) | Run 3 oracle and replay, cheap-rival floor (v7.4) tests |
 | [`v7.4/`](v7.4/) | v7.4 live | data/v7.4 (run 4) | Run 4 oracle, replay of the lower floor vs \$18 |
 | [`v7.5/`](v7.5/) | v7.5 | data/v6.9 – v7.4 | Early season-1 fit, learned prior, floor variants, monopoly check, full test bed + seed check |
+| [`v7.6/`](v7.6/) | v7.6 (live test) | data/v6.9 – v7.5 | Run 5 summary, monopoly exploitation (joint DP, rival-seats test bed), XGBoost demand model |
 | [`v8/`](v8/) | v8 (experiment, not deployed) | data/v7, v7.1 | Simplified single-path algorithm vs v7.3 |
 | [`presentation/`](presentation/) | v7.3 (called v7 in the slides) | data/v7, v7.1 | Offline DP vs no DP, test bed with/without DP, season-1 replay for the 15-minute presentation |
 | [`copier_modes/`](copier_modes/) | v6.5 – v6.6 | data/v6.5 – v6.6 | Test bed against imperfect copiers |

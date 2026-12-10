@@ -1509,3 +1509,11 @@ Rejected: the learned prior in every season (it pulled fragile low-willingness-t
 ### 32.4 Files
 
 `duopoly.py` (v7.5), `analytics/experiments/duopoly_v74.py` (previous version), `tests/test_v75_season1_floor.py` (6 tests), updated `tests/test_v66_learning_approach.py` (first fit day 10) and `tests/test_v74_cheap_rival_floor.py` (no $17 test), `analytics/evaluations/v7.5/`, run 4 in `analytics/evaluations/v7.4/`. Unit tests: 108 passed (the data-integrity tests need the untracked data files).
+
+---
+
+## 33. v7.6 (live test on DeftDalmatian only): Plan With the Rival's Seats Too
+
+Run 5 (`data/v7.5`, v7.5 live): 95.8% of the oracle over all accounts (best so far), season 1 89.5% (run 3: 82%, run 4: 78%) — the v7.5 season-1 change worked live. DeftDalmatian 93.7% (3CHxtS 67%, CWegig 81%).
+
+`analytics/experiments/duopoly_v76.py` = v7.5 + a dynamic programme over our seats AND the rival's seats (`JOINT_DP`, docstring 17), used once the rival's seats can be estimated (it sold out in >= 2 seasons). A higher price sends buyers to the rival, which sells out sooner and leaves us the market. Test bed with simulated rival seats: +5.0% on 35 matches (21 better / 1 worse); normal test bed with sell-out days replayed from the logs: -12% to -24% in 6 matches. On real data the rival's sell-out day did not move with our price (+0.08 days per $1, the model says -2.4), so it runs live on DeftDalmatian only (v7.5 on the other accounts) to settle the question: does the rival sell out earlier once it switches on? `duopoly.py` stays v7.5. Speed: 0.016 s mean, 1.5 s max per call. Unit tests: `tests/test_v76_joint_dp.py` (4). Details, and the XGBoost demand-model study: `analytics/evaluations/v7.6/README.md`.
