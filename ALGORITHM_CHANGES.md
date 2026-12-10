@@ -1517,3 +1517,11 @@ Rejected: the learned prior in every season (it pulled fragile low-willingness-t
 Run 5 (`data/v7.5`, v7.5 live): 95.8% of the oracle over all accounts (best so far), season 1 89.5% (run 3: 82%, run 4: 78%) — the v7.5 season-1 change worked live. DeftDalmatian 93.7% (3CHxtS 67%, CWegig 81%).
 
 `analytics/experiments/duopoly_v76.py` = v7.5 + a dynamic programme over our seats AND the rival's seats (`JOINT_DP`, docstring 17), used once the rival's seats can be estimated (it sold out in >= 2 seasons). A higher price sends buyers to the rival, which sells out sooner and leaves us the market. Test bed with simulated rival seats: +5.0% on 35 matches (21 better / 1 worse); normal test bed with sell-out days replayed from the logs: -12% to -24% in 6 matches. On real data the rival's sell-out day did not move with our price (+0.08 days per $1, the model says -2.4), so it runs live on DeftDalmatian only (v7.5 on the other accounts) to settle the question: does the rival sell out earlier once it switches on? `duopoly.py` stays v7.5. Speed: 0.016 s mean, 1.5 s max per call. Unit tests: `tests/test_v76_joint_dp.py` (4). Details, and the XGBoost demand-model study: `analytics/evaluations/v7.6/README.md`.
+
+---
+
+## 34. v7.7: Learned Monopoly Demand; Q-Learning Experiment
+
+From the lecture "exploit competitor out of stock": on days after the rival sold out, v7.7 compares our real sales with the choice model's monopoly forecast and scales the monopoly demand by that ratio (shrunk to 1 by 30 seats of prior evidence, in [0.5, 1.5]) in the monopoly DP and in the DP's expectation of later monopoly days (`MONO_LEARN`, docstring 17). Real data: the model predicts 34% too many monopoly sales (median match +14%). Test bed, 30 matches with frequent sell-outs, 50 seasons: monopoly demand at 0.89x the model +0.0% to +0.5% per tournament (worst match -0.5%); model right -0.07% / +0.11%. `duopoly.py` = v7.7 (previous: `analytics/experiments/duopoly_v75.py`); DeftDalmatian keeps the v7.6 live test.
+
+Q-learning (`analytics/experiments/duopoly_ql.py`, for learning, one account): tabular, prices relative to the rival, epsilon-greedy, experience replay. Test bed data/v7.5: -24.2% vs v7.5 (all 36 matches worse), 77% of v7.5 after 30 seasons. Tests: `tests/test_v77_monopoly_and_ql.py` (4); 116 passed. Details: `analytics/evaluations/v7.7/README.md`.

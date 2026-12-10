@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.5).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.7).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -172,6 +172,12 @@ Architectural Overview:
    fragile low-WTP matches). (b) The $5 floor applies whenever the rival keeps selling, whatever its price: the
    v7.4 test "rival's usual price < $17" is gone, the DP decides (a floor that follows the rival's price lost 3-8%,
    because in those markets the best price is far below the rival's).
+17. Learned monopoly demand (v7.7, lecture "exploit competitor out of stock"). On days after the rival sold out, our real
+   sales and the choice model's monopoly forecast (rival removed: buyers choose us or nobody) are added up; the ratio,
+   shrunk towards 1 by 30 seats of prior evidence and kept in [0.5, 1.5], scales the monopoly demand in the monopoly DP
+   and in the DP's expectation of later monopoly days. On real data (26 matches) the model predicted 34% too many monopoly
+   sales (median match +14%). Test bed with monopoly demand at 0.89x the model: +0.0% to +0.5%; with the model right:
+   -0.07% / +0.11%. (v7.6, the DP over the rival's seats, is not in this file: analytics/experiments/duopoly_v76.py.)
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -715,6 +721,7 @@ def _update_real_time_signals(
     latest_rival_price = _extract_latest_rival_price(prices_history)
     my_prev_price = state.get("my_last_price", DEFAULT_RIVAL_PRICE)
     last_demand = _extract_last_demand(demand_history)
+    _learn_monopoly_demand(period, my_prev_price, last_demand, demand_history, state)
 
     if latest_rival_price is not None:
         state["rival_last_price"] = latest_rival_price
@@ -1371,7 +1378,7 @@ DP_MONOPOLY = True         # v6.7: DP price (no rival) when the rival is sold ou
 MONOPOLY_DP_CAP = False     # ... capped at the hand-made monopoly price (v6.5 tested it uncapped: rejected)
 
 
-def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=None, floor=None):
+def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=None, floor=None, mono=1.0):
     """V[t][s] = expected revenue from day t to 100 with s seats, pricing optimally each day.
     Demand per day ~ Poisson(choice-model rate), capped at seats left.
     rival: one price held for all days, or an array indexed by day (the forecast rival path).
@@ -1396,9 +1403,12 @@ def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=
         if react is not None:                                  # v6.8: rival follows our price
             a0 = react[0][t] if np.ndim(react[0]) else react[0]    # v7.3: intercept by day
             rival_today = np.clip(a0 + react[1] * DP_PRICE_GRID, react[2], react[3])
-        pmf = _poisson_pmf(_logit_rate(theta, DP_PRICE_GRID, rival_today, tau), k, fact)
+        rate = _logit_rate(theta, DP_PRICE_GRID, rival_today, tau)
+        if np.ndim(rival_today) == 0 and rival_today >= 999.0:
+            rate = mono * rate                                  # v7.7: learned monopoly demand correction
+        pmf = _poisson_pmf(rate, k, fact)
         if selling_share is not None and selling_share[t] < 0.999:
-            alone = _poisson_pmf(_logit_rate(theta, DP_PRICE_GRID, 1000.0, tau), k, fact)
+            alone = _poisson_pmf(mono * _logit_rate(theta, DP_PRICE_GRID, 1000.0, tau), k, fact)
             pmf = selling_share[t] * pmf + (1.0 - selling_share[t]) * alone
         exp_sold = pmf @ sold.T                               # (P, S+1)
         cont = pmf @ V[t + 1][idx].T                          # (P, S+1)
@@ -1432,9 +1442,11 @@ def _dp_monopoly_price(period, seats_left, state):
     if not state.get("logit_fitted", False) or seats_left <= 0:
         return None
     cache = state.get("dp_mono_cache")
-    if cache is None or cache["season"] != state.get("last_season_seen") or cache["theta"] != state["logit_theta"]:
-        V, POL = _dp_values(np.array(state["logit_theta"]), 1000.0, period)
-        cache = {"season": state.get("last_season_seen"), "theta": list(state["logit_theta"]), "POL": POL}
+    mono = _mono_scale(state)
+    if cache is None or cache["season"] != state.get("last_season_seen") or cache["theta"] != state["logit_theta"] \
+            or cache.get("mono") != mono:
+        V, POL = _dp_values(np.array(state["logit_theta"]), 1000.0, period, mono=mono)
+        cache = {"season": state.get("last_season_seen"), "theta": list(state["logit_theta"]), "POL": POL, "mono": mono}
         state["dp_mono_cache"] = cache
     return float(cache["POL"][period][seats_left])
 
@@ -1477,7 +1489,7 @@ def _dp_seat_value(period, seats_left, rival_price, state):
     fkey = None if follower is None else (tuple(np.round(np.atleast_1d(follower[0]), 3).tolist()),) + tuple(follower[1:])
     stale = (cache is None or cache["season"] != state.get("last_season_seen") or period - cache["day"] >= DP_REFRESH_DAYS
              or cache["theta"] != state["logit_theta"] or cache.get("follower") != fkey
-             or cache.get("floor") != _price_floor(state))
+             or cache.get("floor") != _price_floor(state) or cache.get("mono") != _mono_scale(state))
     if stale:
         if RIVAL_PATH_IN_DP:
             rival, share = _forecast_rival_path(period, state)
@@ -1487,9 +1499,10 @@ def _dp_seat_value(period, seats_left, rival_price, state):
             recent = state.get("rival_recent_prices", [])
             rival, share = (float(np.mean(recent[-5:])) if recent else float(rival_price)), None
         floor = _price_floor(state)
-        V, POL = _dp_values(np.array(state["logit_theta"]), rival, period, share, react=follower, floor=floor)
+        mono = _mono_scale(state)
+        V, POL = _dp_values(np.array(state["logit_theta"]), rival, period, share, react=follower, floor=floor, mono=mono)
         cache = {"season": state.get("last_season_seen"), "day": period, "theta": list(state["logit_theta"]), "V": V, "POL": POL,
-                 "follower": fkey, "floor": floor}
+                 "follower": fkey, "floor": floor, "mono": mono}
         state["dp_cache"] = cache
     V = cache["V"]
     state["dp_price"] = float(cache["POL"][period][seats_left])
@@ -1865,3 +1878,34 @@ def _forecast_rival_path(period, state):
     if est is not None:
         share = RIVAL_INV_BLEND * est + (1.0 - RIVAL_INV_BLEND) * share
     return path, share
+
+
+# -----------------------------------------------------------------------------
+# v7.7: monopoly demand learned from our own monopoly days (lecture "exploit competitor out of stock")
+# -----------------------------------------------------------------------------
+MONO_LEARN = True
+MONO_PRIOR_SALES = 30.0        # the model's monopoly demand counts like 30 seats of evidence
+MONO_SCALE_RANGE = (0.5, 1.5)
+
+
+def _learn_monopoly_demand(period, my_prev_price, last_demand, demand_history, state):
+    """Yesterday the rival had sold out: add our real sales and the choice model's monopoly forecast
+    (rival removed, buyers choose us or nobody) to running totals. Days when seats ran short are left out."""
+    if not (MONO_LEARN and state.get("logit_fitted", False)) or last_demand is None or _rival_was_selling(period - 1, state):
+        return
+    if my_prev_price >= SERVER_SOLDOUT_PRICE_THRESHOLD or demand_history is None:
+        return
+    before = DEFAULT_TOTAL_CAPACITY - float(np.sum(np.asarray(demand_history, dtype=float)[:-1]))
+    if before < 3:
+        return
+    tau = (period - 2) / float(TOTAL_SELLING_PERIODS - 1)
+    state["mono_sold"] = state.get("mono_sold", 0.0) + float(last_demand)
+    state["mono_pred"] = state.get("mono_pred", 0.0) + float(_logit_rate(np.array(state["logit_theta"]), my_prev_price, 1000.0, tau))
+
+
+def _mono_scale(state):
+    """Real / forecast monopoly sales, shrunk towards 1 (the model) by MONO_PRIOR_SALES, rounded to 0.05."""
+    if not MONO_LEARN:
+        return 1.0
+    s = (state.get("mono_sold", 0.0) + MONO_PRIOR_SALES) / (state.get("mono_pred", 0.0) + MONO_PRIOR_SALES)
+    return float(np.round(np.clip(s, *MONO_SCALE_RANGE) * 20) / 20)

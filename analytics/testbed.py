@@ -126,7 +126,8 @@ def _module(path):
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 
 
-RIVAL_SEATS = bool(int(os.environ.get("RIVAL_SEATS", "0")))   # v7.6: simulate the rival's 80 seats instead of replaying its sell-out days
+RIVAL_SEATS = bool(int(os.environ.get("RIVAL_SEATS", "0")))
+MONO_TRUE = float(os.environ.get("MONO_TRUE", "1.0"))   # v7.7: true monopoly demand vs the model (real data: ~0.89)   # v7.6: simulate the rival's 80 seats instead of replaying its sell-out days
 
 
 def rival_rate(theta, r, p, tau):
@@ -172,7 +173,8 @@ def _play(args):
             price, info = mod.p(s, t, hist, np.array(sold) if t > 1 else None, cap, info)
             price = float(price)
             r_eff = r if (cap and r < 200) else 1000.0
-            q = int(min(left, poisson.ppf(draws[t - 1], rate(theta, price, r_eff, (t - 1) / 99.0)))) if left > 0 else 0
+            lam = rate(theta, price, r_eff, (t - 1) / 99.0) * (MONO_TRUE if r_eff >= 999 else 1.0)
+            q = int(min(left, poisson.ppf(draws[t - 1], lam))) if left > 0 else 0
             if rho is not None and rleft > 0:          # endogenous rival seats: its buyers come from the same choice model
                 lr = rho * rival_rate(theta, r, price, (t - 1) / 99.0)
                 rleft -= int(min(rleft, poisson.ppf(rdraws[t - 1], lr)))
