@@ -29,8 +29,15 @@ def test_rival_that_sells_out_early_keeps_18():
 
 
 def test_follower_still_keeps_18():
-    reaction = [0.0, 0.0, 0.9]
-    assert D._price_floor(_state(np.full(100, 12.0), np.ones(100), reaction=reaction)) == D.UNCONSTRAINED_FLOOR
+    """v7.8: the follower guard is off by default (LOW_FLOOR_NO_FOLLOWER = False); with it on, a follower keeps $18."""
+    reaction = [0.0, 0.0, 0.9]                         # follows our price
+    assert D._price_floor(_state(np.full(100, 12.0), np.ones(100), reaction=reaction)) == D.LOW_FLOOR
+    old = D.LOW_FLOOR_NO_FOLLOWER
+    try:
+        D.LOW_FLOOR_NO_FOLLOWER = True
+        assert D._price_floor(_state(np.full(100, 12.0), np.ones(100), reaction=reaction)) == D.UNCONSTRAINED_FLOOR
+    finally:
+        D.LOW_FLOOR_NO_FOLLOWER = old
 
 
 def test_no_model_before_day_10():

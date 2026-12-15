@@ -28,8 +28,15 @@ def test_rival_just_below_margin_gets_low_floor_since_v75():
 
 
 def test_follower_keeps_18():
+    """v7.8: the follower guard is off by default (LOW_FLOOR_NO_FOLLOWER = False); with it on, a follower keeps $18."""
     reaction = [0.0, 0.0, 0.9]                         # follows our price
-    assert D._price_floor(_state(np.full(100, 12.0), np.ones(100), reaction=reaction)) == D.UNCONSTRAINED_FLOOR
+    assert D._price_floor(_state(np.full(100, 12.0), np.ones(100), reaction=reaction)) == D.LOW_FLOOR
+    old = D.LOW_FLOOR_NO_FOLLOWER
+    try:
+        D.LOW_FLOOR_NO_FOLLOWER = True
+        assert D._price_floor(_state(np.full(100, 12.0), np.ones(100), reaction=reaction)) == D.UNCONSTRAINED_FLOOR
+    finally:
+        D.LOW_FLOOR_NO_FOLLOWER = old
 
 
 def test_low_wtp_still_gives_low_floor():

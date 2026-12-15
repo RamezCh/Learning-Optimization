@@ -1,7 +1,7 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.7).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.8).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -178,6 +178,12 @@ Architectural Overview:
    and in the DP's expectation of later monopoly days. On real data (26 matches) the model predicted 34% too many monopoly
    sales (median match +14%). Test bed with monopoly demand at 0.89x the model: +0.0% to +0.5%; with the model right:
    -0.07% / +0.11%. (v7.6, the DP over the rival's seats, is not in this file: analytics/experiments/duopoly_v76.py.)
+18. Cheap rivals (v7.8, run 6: the worst matches were rivals below $18). (a) The low floor is $1 instead of $5, so the DP
+   can also undercut a rival at $1-$5 or wait for it to sell out. (b) The low floor no longer waits for the "rival follows
+   us" test: against RealLion at $13.50 and IndigoJackal at $9 the test kept us at $18 for the whole match. The $18 floor
+   stays for every other market (removing it lost 26% on data/v7.5 CWegig). Test bed, 46 matches with a rival median below
+   $25 (v7.5 / v7.6 / v7.7 data): +0.3% / +0.5% / +3.0%; 3M3ysh +31% and nKY8Nk +31% in all three seeds; the 80 other
+   matches -0.01% to -0.03%. Losses in near-dead markets (3EXkBj, dXDYLs, ~$5k per match): -10%.
 """
 
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -206,13 +212,13 @@ LOW_SALES_SEASON_THRESHOLD: int = 42
 # value (mu = 0) and the price only has to maximise price x expected seats.
 CAPACITY_SLACK: float = 0.9              # mu = 0 when expected demand <= 90% of seats left
 UNCONSTRAINED_FLOOR: float = 18.0        # lowest price in market-sized mode
-LOW_FLOOR: float = 5.0                    # v7.0: lowest price where buyers will not pay $18 ...
+LOW_FLOOR: float = 1.0                    # v7.8: $1 (was $5): lowest price where buyers will not pay $18 ...
 LOW_FLOOR_FROM_DAY: int = 50              # v7.5: in season 1 the m test waits for day 50, as before v7.5
 LOW_FLOOR_M: float = 25.0                 # ... i.e. the fitted willingness-to-pay midpoint m is below $25
 RIVAL_INVENTORY_IN_DP = True              # v7.0: P(rival still has seats) from its estimated remaining seats, not history
 RIVAL_INV_MIN_SEASONS = 2                 # ... seasons of sell-out evidence needed to calibrate the estimate
 RIVAL_INV_BLEND = 1.0                     # ... weight of the estimate vs the historical share (1 = estimate only)
-LOW_FLOOR_NO_FOLLOWER = True              # ... no low floor against a rival that follows our price down
+LOW_FLOOR_NO_FOLLOWER = False             # v7.8: off (was on): the low floor also against a rival that seems to follow us
 LOW_FLOOR_CHEAP_RIVAL = True              # v7.4: low floor while the rival's usual price is below ours and it keeps selling
 CHEAP_RIVAL_MARGIN: float = 1.0           # ... "below" = rival's median price < UNCONSTRAINED_FLOOR - this
 CHEAP_RIVAL_SELLING_SHARE: float = 0.9    # ... counted on days the rival was still selling in >= 90% of seasons

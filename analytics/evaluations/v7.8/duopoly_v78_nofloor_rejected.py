@@ -206,7 +206,7 @@ LOW_SALES_SEASON_THRESHOLD: int = 42
 # value (mu = 0) and the price only has to maximise price x expected seats.
 CAPACITY_SLACK: float = 0.9              # mu = 0 when expected demand <= 90% of seats left
 UNCONSTRAINED_FLOOR: float = 18.0        # lowest price in market-sized mode
-LOW_FLOOR: float = 5.0                    # v7.0: lowest price where buyers will not pay $18 ...
+LOW_FLOOR: float = 1.0                    # v7.0: lowest price where buyers will not pay $18 ...
 LOW_FLOOR_FROM_DAY: int = 50              # v7.5: in season 1 the m test waits for day 50, as before v7.5
 LOW_FLOOR_M: float = 25.0                 # ... i.e. the fitted willingness-to-pay midpoint m is below $25
 RIVAL_INVENTORY_IN_DP = True              # v7.0: P(rival still has seats) from its estimated remaining seats, not history
@@ -231,9 +231,7 @@ def _price_floor(state=None, theta=None) -> float:
         if state.get("last_season_seen", 1) == 1 and state.get("period_now", TOTAL_SELLING_PERIODS) < LOW_FLOOR_FROM_DAY:
             return UNCONSTRAINED_FLOOR      # v7.5: the early season-1 fits (from day 10) do not move the floor
         theta = state.get("logit_theta")
-    if theta is not None and np.exp(theta[1]) < LOW_FLOOR_M:
-        return LOW_FLOOR
-    return UNCONSTRAINED_FLOOR
+    return LOW_FLOOR                        # v7.8c: no fixed $18 floor, the DP decides from $1
 
 
 def _cheap_rival_keeps_selling(state) -> bool:

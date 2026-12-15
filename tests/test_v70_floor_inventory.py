@@ -20,7 +20,7 @@ def _state(theta, **kw):
 
 
 def test_v70_flags():
-    assert duopoly.LOW_FLOOR == 5.0 and duopoly.LOW_FLOOR_M == 25.0
+    assert duopoly.LOW_FLOOR == 1.0 and duopoly.LOW_FLOOR_M == 25.0     # v7.8: $1 (was $5)
     assert duopoly.RIVAL_INVENTORY_IN_DP is True and duopoly.RIVAL_INV_MIN_SEASONS == 2
 
 
@@ -74,11 +74,18 @@ def test_inventory_needs_calibration():
 
 
 def test_no_low_floor_against_a_follower():
-    """A rival that follows our price down would turn the $5 floor into a price war: keep $18."""
+    """v7.0-v7.7: a rival that follows our price down kept the $18 floor. v7.8 switched this off (LOW_FLOOR_NO_FOLLOWER):
+    the guard kept us at $18 against cheap rivals for whole matches. With the switch on, the old behaviour returns."""
     state = _state(CHEAP)
     assert duopoly._price_floor(state) == duopoly.LOW_FLOOR
     state["rival_model"] = {"reaction": (1.0, 0.5, 0.4)}          # steady-state slope 0.4 / 0.5 = 0.8 >= 0.3
     assert duopoly._rival_follows(state)
-    assert duopoly._price_floor(state) == duopoly.UNCONSTRAINED_FLOOR
-    state["rival_model"] = {"reaction": (10.0, 0.5, 0.05)}        # slope 0.1: does not follow
-    assert duopoly._price_floor(state) == duopoly.LOW_FLOOR
+    assert duopoly._price_floor(state) == duopoly.LOW_FLOOR       # v7.8
+    old = duopoly.LOW_FLOOR_NO_FOLLOWER
+    try:
+        duopoly.LOW_FLOOR_NO_FOLLOWER = True
+        assert duopoly._price_floor(state) == duopoly.UNCONSTRAINED_FLOOR
+        state["rival_model"] = {"reaction": (10.0, 0.5, 0.05)}    # slope 0.1: does not follow
+        assert duopoly._price_floor(state) == duopoly.LOW_FLOOR
+    finally:
+        duopoly.LOW_FLOOR_NO_FOLLOWER = old
