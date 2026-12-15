@@ -77,4 +77,4 @@ cheaper, the rival's price vs its usual price.
 In the DP (model trained without v7.5-v7.7, 69 matches where the rival sold out in >= 10 seasons): -0.04% / +0.11% / +0.03%
 (v7.5 / v7.6 / v7.7 data), worst match -1.5%, we sell out slightly more often. A better forecast changes revenue little:
 the DP's own inventory estimate already captured most of it. Live test on AirborneTody (upload `duopoly_v78x.py` as
-`duopoly.py` with `rival_sellout_ml.py` and `rival_sellout_model.json`). 2.4 ms per call instead of 1.6 ms.
+`duopoly.py` with `rival_sellout_ml.py` and `rival_sellout_model.py`, the model as text in case only .py files are accepted). 2.4 ms per call instead of 1.6 ms.

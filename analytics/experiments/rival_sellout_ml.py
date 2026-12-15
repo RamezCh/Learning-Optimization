@@ -7,8 +7,8 @@ The same feature code is used to train the model (analytics/evaluations/v7.8/riv
 duopoly.py, so training and live use cannot drift apart. Everything is known on the morning of day t:
 the rival's and our prices up to day t-1, our sales up to day t-1, and the last seasons of this match.
 
-The model is stored in rival_sellout_model.json next to this file. If xgboost or the file is missing,
-available() is False and duopoly.py keeps its own forecast.
+The model is stored in rival_sellout_model.json next to this file, or as text in rival_sellout_model.py (for uploads
+that accept only .py files). If xgboost or the model is missing, available() is False and duopoly.py keeps its own forecast.
 """
 import os
 import warnings
@@ -30,9 +30,13 @@ def available():
         _TRIED = True
         try:
             import xgboost as xgb
-            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rival_sellout_model.json")
             b = xgb.Booster()
-            b.load_model(path)
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rival_sellout_model.json")
+            if os.path.exists(path):
+                b.load_model(path)
+            else:                                   # the platform may only take .py files: model text in a module
+                import rival_sellout_model
+                b.load_model(bytearray(rival_sellout_model.MODEL_JSON.encode("utf-8")))
             b.set_param({"nthread": 1})
             _BOOSTER = b
         except Exception:
