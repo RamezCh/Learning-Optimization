@@ -15,7 +15,7 @@ import os, sys, glob, itertools, json
 import warnings; warnings.filterwarnings("ignore")
 import numpy as np, pandas as pd, xgboost as xgb
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-DATA = ["v6.9", "v7", "v7.1", "v7.3", "v7.4", "v7.5", "v7.6", "v7.7", "q-learning"]
+DATA = ["v6.9", "v7", "v7.1", "v7.3", "v7.4", "v7.5", "v7.6", "v7.7", "q-learning", "16_12_2026"]
 TS = list(range(1, 91, 10)); STEP = 10
 WINDOW = 10                      # past seasons used, as duopoly.py keeps (RIVAL_PATH_SEASONS)
 sys.path.insert(0, os.path.join(ROOT, "analytics", "experiments"))
@@ -48,7 +48,7 @@ def match_rows(g, v, key):
     return df
 
 def build():
-    cache = os.path.join(HERE, "rival_soldout_rows_w%d_v2.pkl" % WINDOW)
+    cache = os.path.join(HERE, "rival_soldout_rows_w%d_v3.pkl" % WINDOW)
     if os.path.exists(cache): return pd.read_pickle(cache)
     rows = []
     for v in DATA:
