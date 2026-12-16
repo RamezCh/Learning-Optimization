@@ -1,7 +1,8 @@
 import pandas as pd, numpy as np, json, sys
 sys.path.insert(0,'analytics'); import testbed as tb
+VERS=sys.argv[1:] or ['v7.5','v7.6','v7.7','q-learning']
 rows=[]; mono=[]
-for v in ['v7.5','v7.6','v7.7','q-learning']:
+for v in VERS:
     s=pd.read_csv(f'analytics/oracle_{v}.csv'); s['acct']=s.key.str.split('/').str[1].str.split('_').str[0]
     days=pd.read_csv(f'analytics/oracle_days_{v}.csv.gz')
     tb.set_data(v); d=tb.load(); fits=json.load(open(tb.FITS))
