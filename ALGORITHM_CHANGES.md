@@ -1533,3 +1533,11 @@ Run 6 (v7.6 on DeftDalmatian, v7.7 on ProficientCivet, Q-learning on AirborneTod
 v7.8 (`duopoly.py`, docstring 18): low floor $1 (was $5), and the low floor no longer waits for the "rival follows us" test (`LOW_FLOOR_NO_FOLLOWER = False`); the $18 floor stays. Test bed: +1.20% on 46 cheap-rival matches, -0.02% on the 80 others; no fixed floor at all lost 6.1% on the v7.5 cheap-rival matches.
 
 v7.8x (`analytics/experiments/duopoly_v78x.py` + `rival_sellout_ml.py` + `rival_sellout_model.py` (or `.json`), live test on AirborneTody): XGBoost forecast of P(rival still selling on day d | selling today) replaces the DP's sell-out share. Held-out tournaments: Brier -12%, log loss 0.061 -> 0.042. Test bed: +0.04% (69 matches). Tests: `tests/test_v78_floor_and_ml.py` (3); three floor tests updated; 119 passed. Details: `analytics/evaluations/v7.8/README.md`.
+
+## 36. v8.0: Monopoly Days in the Demand Fit; v8.1: DP Against Rivals That Answer a Day Later (experiments)
+
+Runs 7-9 live: v7.8 96.3% of the oracle (76 matches), v7.8x 95.1% (126), difference within noise; same matches: -0.04%. A perfect sell-out forecast would add about 0.2%.
+
+v8.0 (`analytics/experiments/duopoly_v80.py`): days on which the rival is sold out go into the choice-model fit with rival price \$1000; the linear model still sees duopoly days only. Up to v7.8 they were left out and a monopoly price without any sale was never corrected (run 9, 4LkEXn: \$1,470 -> \$380 per season). Test bed, 84 matches with rival sell-outs, 100 seasons: +0.60% (+0.06 to +1.39).
+
+v8.1 (`duopoly_v81.py`): v8.0 plus a DP with the rival price expected today as a state, for rivals whose price follows ours one day later (tested after each season). Replay with the logged reaction, 36 matches: +2.49% (+0.95 to +4.99); rivals that do not react, 30 matches: +0.66%. `duopoly_v80x_single.py`: v8.0 + XGBoost. `duopoly.py` is still v7.8. Details: `analytics/evaluations/v7.8/run9/README.md`; tests: `tests/test_v80_monopoly_fit_and_lag.py`.

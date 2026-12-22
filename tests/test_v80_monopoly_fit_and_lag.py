@@ -1,0 +1,31 @@
+"""v8.0: monopoly days are in the demand fit. v8.1: DP against a rival that answers our price one day later."""
+import importlib.util, os
+import numpy as np
+EXP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "analytics", "experiments")
+def _load(name):
+    s = importlib.util.spec_from_file_location(name, os.path.join(EXP, name + ".py")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+def _rate(p, r, tau, n=1.95, m=18.2, b=0.86, k=0.62):
+    o, e = np.exp(np.clip(b * (m - p), -50, 50)), np.exp(np.clip(b * (m - r), -50, 50)); return n * np.exp(k * tau) * o / (1 + o + e)
+def _play(m, seasons, rival, out_day=None, th={}, seed=0):
+    rng, info, rev = np.random.default_rng(seed), None, []
+    for s in range(1, seasons + 1):
+        own, riv, sold = [], [], []
+        for t in range(1, 101):
+            cap = out_day is None or t < out_day; r = rival(own)
+            p, info = m.p(s, t, np.array([own, riv]) if t > 1 else None, np.array(sold) if t > 1 else None, cap, info)
+            q = min(80 - sum(sold), rng.poisson(_rate(float(p), r if cap else 1000.0, (t - 1) / 99, **th))); own.append(float(p)); riv.append(r); sold.append(int(q))
+        m.p(s, 101, np.array([own, riv]), np.array(sold), out_day is None, info); rev.append(float(np.dot(own, sold)))
+    return rev, info
+def test_monopoly_days_enter_the_fit():
+    rev, info = _play(_load("duopoly_v80"), 4, lambda own: 16.6, out_day=54); h = np.array(info["training_history"])
+    mono = h[:, 0] + h[:, 1] > 999
+    assert mono.sum() > 50 and (~mono).sum() > 150 and rev[-1] > 1000
+def test_lag_model_finds_a_delayed_follower_only():
+    m = _load("duopoly_v81"); rng = np.random.default_rng(1); own = 30 + rng.normal(0, 5, (8, 100)); noise = rng.normal(0, 1, (8, 100))
+    follow = 30 + noise; follow[:, 1:] = 0.8 * own[:, :-1] + 5 + noise[:, 1:]
+    a = m._fit_lag_model(own, follow, None); assert a["sig"] and not a["use"] and abs(a["b"] - 0.8) < 0.1
+    assert m._fit_lag_model(own, follow, a)["use"]
+    assert not m._fit_lag_model(own, 30 + rng.normal(0, 5, (8, 100)), a)["use"]
+def test_v81_plays_against_a_follower_within_limits():
+    m = _load("duopoly_v81"); rev, info = _play(m, 8, lambda own: (own[-1] - 2 if own and own[-1] < 120 else 30.0), th=dict(n=.6, m=45., b=.3))
+    assert info["lag_model"] is not None and min(rev) > 0
