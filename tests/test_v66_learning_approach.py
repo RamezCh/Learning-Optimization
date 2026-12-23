@@ -110,7 +110,8 @@ def test_solver_price_is_at_least_as_good_as_the_one_dollar_grid():
         assert value(price) >= best_on_grid - 0.02        # rounding to 10 cents costs < 2 cents
 
 
-def test_sold_out_rival_days_are_left_out_of_the_demand_data():
+def test_sold_out_rival_days_are_logged_without_a_rival():
+    """v6.6-v7.8 left these days out; v8.0 logs them with rival price 1000, never with the price the rival still posts."""
     info, own, riv, dem = None, [], [], []
     for t in range(1, 41):
         hist = np.array([own, riv]) if t > 1 else None
@@ -118,8 +119,9 @@ def test_sold_out_rival_days_are_left_out_of_the_demand_data():
         p, info = duopoly.p(1, t, hist, np.array(dem) if t > 1 else None, has_capacity, info)
         own.append(p); riv.append(20.0); dem.append(0)
     rows = np.array(info["training_history"])
-    assert len(rows) == 29                                 # days 1-29 only; days 30-39 are not logged
-    assert np.allclose(rows[:, 0] + rows[:, 1], 20.0)      # every logged day has the rival at $20
+    rival = rows[:, 0] + rows[:, 1]
+    assert len(rows) == 39
+    assert np.allclose(rival[:29], 20.0) and np.allclose(rival[29:], 1000.0)
 
 
 def test_choice_model_is_fitted_within_the_first_season():

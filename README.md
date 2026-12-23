@@ -256,7 +256,7 @@ After every competition run, a comprehensive CSV report is generated containing 
 
 ---
 
-## 4. How `duopoly.py` Sets the Price (v7.8)
+## 4. How `duopoly.py` Sets the Price (v8.0)
 
 Three steps, repeated in every match. What each version added: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -275,7 +275,8 @@ flowchart LR
    $$\lambda(p, r, \tau) = n\, e^{k\tau} \cdot \frac{e^{b(m-p)}}{1 + e^{b(m-p)} + e^{b(m-r)}}, \qquad \tau = \frac{t-1}{99}$$
 
    $n$ buyers per day, $k$ growth over the season, $m$ typical willingness to pay (at most \$150), $b$ price sensitivity. Fitted by
-   maximum likelihood with a typical-market prior: from day 10 of season 1 every 5 days, later every 25 days and at the end of each season.
+   maximum likelihood with a typical-market prior: from day 10 of season 1 every 5 days, later every 25 days and at the end of each season. Days on
+   which the rival is sold out count as days without a rival.
 2. **Rival forecast.** The median rival price per day of the last 10 seasons, plus the part of today's difference that usually
    remains; and the probability that the rival still has seats.
 3. **Dynamic programme.** The recursion of section 1.5 with this demand and this rival. Today's price is solved against the spread
@@ -292,10 +293,10 @@ flowchart LR
 | Price war with a rival that follows us | Offer a higher price; go back to normal pricing if undercut |
 | We are sold out | \$130, nothing left to sell |
 
-**Live results** (revenue / oracle, three accounts): v7.8 96.3% over 76 matches. Strong against rivals above \$40 (98-99%), weak
+**Live results** (revenue / oracle, three accounts): v7.8 96.3% over 76 matches, v8.0 96.3% over 40. Strong against rivals above \$40 (98-99%), weak
 against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%).
 
-**Being tested live** (`experiments/`): v8.0, v8.0x and v8.1, see [`CHANGELOG.md`](CHANGELOG.md).
+**Being tested live** (`experiments/`): v8.0x and v8.1, see [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
@@ -303,7 +304,7 @@ against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%
 
 | Path | What is there |
 | :--- | :--- |
-| `duopoly.py` | Current algorithm (v7.8), one file as the platform requires |
+| `duopoly.py` | Current algorithm (v8.0), one file as the platform requires |
 | `experiments/` | Versions in a live test; the winner replaces `duopoly.py` |
 | `analytics/evaluate_run.py` | Downloaded logs -> % of oracle per account and situation |
 | `analytics/testbed.py`, `oracle.py` | Replay of logged rivals with fitted buyers; the oracle |

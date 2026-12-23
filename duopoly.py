@@ -1,7 +1,9 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v7.8).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v8.0).
+v8.0: days on which the rival is sold out are part of the demand fit (up to v7.8 they were left out, so a monopoly price
+that sold nothing for 45 seasons was never corrected: run 9, 4LkEXn).
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -646,6 +648,7 @@ def _fit_online_regression(state: Dict[str, Any]) -> None:
 
     try:
         hist_data = np.array(history[-TRAINING_WINDOW_SIZE:], dtype=float)
+        hist_data = hist_data[hist_data[:, 0] + hist_data[:, 1] < 999.0]          # the linear model sees duopoly days only
         if hist_data.ndim != 2 or hist_data.shape[1] != 4:
             return
         feature_matrix = hist_data[:, :3]  # [p_our, p_rival - p_our, norm_t]  (full rank)
@@ -771,6 +774,8 @@ def _update_real_time_signals(
             state.setdefault("training_history", []).append([
                 my_prev_price, price_diff, norm_t, last_demand
             ])
+        elif my_prev_price < TERMINAL_SOLDOUT_PRICE - 1.0:
+            state.setdefault("training_history", []).append([my_prev_price, 1000.0 - my_prev_price, norm_t, last_demand])
 
         # v6.4 copier check: does the rival's price equal our price the day before?
         # Only days on which we changed our price are informative (two flat prices match trivially).

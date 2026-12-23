@@ -17,7 +17,7 @@ def _play(m, seasons, rival, out_day=None, th={}, seed=0):
         m.p(s, 101, np.array([own, riv]), np.array(sold), out_day is None, info); rev.append(float(np.dot(own, sold)))
     return rev, info
 def test_monopoly_days_enter_the_fit():
-    rev, info = _play(_load("duopoly_v80"), 4, lambda own: 16.6, out_day=54); h = np.array(info["training_history"])
+    rev, info = _play(_load("../duopoly"), 4, lambda own: 16.6, out_day=54); h = np.array(info["training_history"])
     mono = h[:, 0] + h[:, 1] > 999
     assert mono.sum() > 50 and (~mono).sum() > 150 and rev[-1] > 1000
 def test_lag_model_finds_a_delayed_follower_only():
