@@ -136,7 +136,7 @@ class MarketDemandModel:
 
 class ChoiceDemandMarket(MarketDemandModel):
     """
-    Market fitted to one tournament match (analytics/v6_testbed.py, analytics/v6_demand_fits.json).
+    Market fitted to one tournament match (analytics/v6_demand_fits.json).
     Buyers per day ~ Poisson(n * exp(k * tau)); each buys from airline i with probability
     e^{b(m - p_i)} / (1 + sum_j e^{b(m - p_j)}) over the airlines that still have seats
     (m = willingness-to-pay midpoint, b = price sensitivity), otherwise buys nothing.

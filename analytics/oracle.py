@@ -20,7 +20,8 @@ Efficiency = revenue / O1 revenue. Works for the logs (actual revenue) and for t
 The per-day price comparison (our price minus O2's price at the same day and seats left) shows where we
 price too high or too low.
 
-Usage:  python analytics/oracle.py --data v6.6      -> analytics/oracle_v6.6.csv, analytics/oracle_days_v6.6.csv
+Usage:  python analytics/oracle.py --data "v7.8/Day 2"      -> analytics/out/oracle_*.csv, analytics/out/oracle_days_*.csv.gz
+        (evaluate_run.py calls this)
 """
 
 import argparse
@@ -121,18 +122,19 @@ def _one(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="v6.6")
+    ap.add_argument("--data", required=True)
     ap.add_argument("--procs", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--match", default="", help="only keys containing this text; output gets a suffix")
     a = ap.parse_args()
     tb.set_data(a.data)
-    fits = json.load(open(tb.FITS))
+    fits = tb.fit_all(tb.load(), a.procs)
     with Pool(a.procs) as pool:
         out = pool.map(_one, [(k, fits[k], a.data) for k in sorted(fits) if a.match in k], chunksize=1)
     seasons = pd.concat([o[0] for o in out])
     days = pd.concat([o[1] for o in out])
-    seasons.to_csv(os.path.join(ROOT, "analytics", f"oracle_{a.data}{'_' + a.match.split('.')[0] if a.match else ''}.csv"), index=False)
-    days.to_csv(os.path.join(ROOT, "analytics", f"oracle_days_{a.data}{'_' + a.match.split('.')[0] if a.match else ''}.csv.gz"), index=False, compression="gzip")
+    name = a.data + ("_" + a.match.split(".")[0] if a.match else "")
+    seasons.to_csv(tb.out_file("oracle", name, "csv"), index=False)
+    days.to_csv(tb.out_file("oracle_days", name, "csv.gz"), index=False, compression="gzip")
     tot = seasons[["actual", "o1", "o2", "o1_floor1"]].sum()
     print(f"{a.data}: actual / O1 = {tot.actual / tot.o1:.3f}, actual / O2 = {tot.actual / tot.o2:.3f}, "
           f"O2 / O1 = {tot.o2 / tot.o1:.3f}, O1(floor $1) / O1 = {tot.o1_floor1 / tot.o1:.3f}")

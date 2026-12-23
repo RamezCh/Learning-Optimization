@@ -1,7 +1,7 @@
 """v8.0: monopoly days are in the demand fit. v8.1: DP against a rival that answers our price one day later."""
 import importlib.util, os
 import numpy as np
-EXP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "analytics", "experiments")
+EXP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments")
 def _load(name):
     s = importlib.util.spec_from_file_location(name, os.path.join(EXP, name + ".py")); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
 def _rate(p, r, tau, n=1.95, m=18.2, b=0.86, k=0.62):

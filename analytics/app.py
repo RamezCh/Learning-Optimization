@@ -227,8 +227,8 @@ run_button = st.sidebar.button("Run Simulation", type="primary", width="stretch"
 # -----------------------------------------------------------------------------
 # MAIN APP EXECUTION
 # -----------------------------------------------------------------------------
-# Market for the simulation. A data/v6 match has a demand model fitted to its own logs
-# (analytics/v6_testbed.py); every other case uses the generic simulated market.
+# Market for the simulation. A data/v6 match has a demand model fitted to its own logs;
+# every other case uses the generic simulated market.
 V6_FITS_PATH = os.path.join(ROOT_DIR, 'analytics', 'v6_demand_fits.json')
 V6_COPIERS = {'FlashyInchworm'}
 

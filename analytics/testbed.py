@@ -1,11 +1,9 @@
 """
 analytics/testbed.py
 --------------------
-Offline test bed built from any folder of DPC logs (default data/v6.6). Same code as
-analytics/v65_testbed.py, with the data folder as an argument:
-    --data v6.6   ->  data/v6.6/**.csv, fits cached in analytics/demand_fits_v6.6.json
+Offline test bed built from any folder of DPC logs:
+    --data "v7.8/Day 2"   ->  data/v7.8/Day 2/**.csv, fits cached in analytics/out/demand_fits_v7.8_Day_2.json
 
-Same method as analytics/v6_testbed.py:
 1. Per match, a choice model is fitted to our own daily sales (Poisson maximum likelihood):
        buyers per day ~ Poisson(n * exp(k * tau)),  P(buy from us) = e^{b(m-p)} / (1 + e^{b(m-p)} + e^{b(m-r)})
 2. The rival replays its logged price and its logged sold-out days. Rivals that set their price to
@@ -14,7 +12,7 @@ Same method as analytics/v6_testbed.py:
    (seed, match, season), so differences between files are not luck.
 
 Usage:
-    python analytics/testbed.py --data v6.6 --compare path/to/candidate.py [--sample 3] [--seasons 40] [--out file.csv]
+    python analytics/testbed.py --data "v7.8/Day 2" --compare path/to/candidate.py [--sample 3] [--seasons 40] [--out file.csv]
 """
 
 import argparse
@@ -33,10 +31,19 @@ from scipy.stats import poisson
 
 warnings.filterwarnings("ignore")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-DATA = os.environ.get("TESTBED_DATA", "v6.6")
+DATA = os.environ.get("TESTBED_DATA", "v7.8/Day 2")
 DATA_GLOB = os.path.join(ROOT, "data", DATA, "**", "*.csv")
-FITS = os.path.join(ROOT, "analytics", f"demand_fits_{DATA}.json")
-RESULTS = os.path.join(ROOT, "analytics", f"testbed_results_{DATA}.csv")
+OUT = os.path.join(ROOT, "analytics", "out")                       # everything generated (not in git)
+
+
+def out_file(kind, version, ext):
+    """analytics/out/<kind>_<data folder>.<ext>, with / and spaces in the folder name replaced by _."""
+    os.makedirs(OUT, exist_ok=True)
+    return os.path.join(OUT, f"{kind}_{version.replace('/', '_').replace(' ', '_')}.{ext}")
+
+
+FITS = out_file("demand_fits", DATA, "json")
+RESULTS = out_file("testbed", DATA, "csv")
 
 
 COPIER_MODE = "perfect"   # how simulated copiers copy: perfect | lag2 | noise | partial
@@ -59,8 +66,10 @@ def set_data(version):
     global DATA, DATA_GLOB, FITS, RESULTS
     DATA = version
     DATA_GLOB = os.path.join(ROOT, "data", version, "**", "*.csv")
-    FITS = os.path.join(ROOT, "analytics", f"demand_fits_{version}.json")
-    RESULTS = os.path.join(ROOT, "analytics", f"testbed_results_{version}.csv")
+    FITS = out_file("demand_fits", version, "json")
+    RESULTS = out_file("testbed", version, "csv")
+
+
 PRIORS = [(np.log(0.34), 4.0), (np.log(35.0), 4.0), (np.log(0.25), 20.0), (0.62, 20.0)]
 
 
@@ -187,7 +196,7 @@ def _play(args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--copier-mode", default="perfect", choices=["perfect", "lag2", "noise", "partial"])
-    ap.add_argument("--data", default=DATA, help="data folder under data/, e.g. v6.6 or v6.5")
+    ap.add_argument("--data", default=DATA, help="data folder under data/, e.g. 'v7.8/Day 2'")
     ap.add_argument("--compare", action="append", default=[])
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--sample", type=int, default=0, help="use every k-th match (0 = all)")

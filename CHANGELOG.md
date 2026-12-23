@@ -1,0 +1,56 @@
+# Changelog
+
+One entry per version: what changed and what it was worth. The full write-ups, old versions, evaluation data and figures are
+in the git history; the last commit that holds all of them is `5f9a7e7`:
+
+```bash
+git show 5f9a7e7:ALGORITHM_CHANGES.md                                  # long version of this file, sections 1-36
+git show 5f9a7e7:analytics/experiments/duopoly_v75.py > duopoly_v75.py # any old version
+git ls-tree -r --name-only 5f9a7e7 analytics/evaluations               # every evaluation
+```
+
+"Oracle" = the revenue of a planner who knows the market's demand and the rival's prices. Up to v7.0 it may price from \$18,
+from v7.1 on from \$1. "Test bed" = replay of logged rivals with buyers from the demand model fitted to each match.
+
+## Current
+
+| Version | Where | Change | Result |
+| :--- | :--- | :--- | :--- |
+| **v8.1** | `experiments/duopoly_v81.py`, AirborneTody | v8.0 + a DP that knows some rivals answer our price one day later | Replay with the logged reaction, 36 matches: +2.5% (95% interval +1.0 to +5.0); rivals that do not react, 30 matches: +0.7% (-0.1 to +1.8). Live test running |
+| **v8.0x** | `experiments/duopoly_v80x.py`, ProficientCivet | v8.0 + XGBoost forecast of the rival's sell-out | Live test running |
+| **v8.0** | `experiments/duopoly_v80.py`, DeftDalmatian | Days on which the rival is sold out are part of the demand fit. Before, a monopoly price without any sale was never corrected (4LkEXn: \$1,470 per season fell to about \$400) | Test bed, 84 matches with rival sell-outs: +0.6% (+0.1 to +1.4). v6.6 and v6.7 had rejected this, before the willingness to pay was bounded. Live test running |
+| **v7.8** | `duopoly.py` | Low price floor \$1 instead of \$5, also against rivals that seem to follow us | Test bed: +1.2% on 46 cheap-rival matches, 0.0% on 80 others. **Live 96.3% of the oracle** (76 matches) |
+| v7.8x | history | v7.8 + XGBoost sell-out forecast | Live 95.1% (126 matches), difference to v7.8 within noise; same matches: -0.04% |
+
+## Earlier versions
+
+| Version | Change | Result |
+| :--- | :--- | :--- |
+| v7.9 | Raise the price while we keep selling out | -0.3% (29 of 78 matches worse): rejected |
+| v7.7 | Monopoly demand corrected by our own monopoly days | Live 95.3% and 95.8% |
+| v7.6 | DP over our seats and the rival's seats | Live 94.7%, up to 3.9 s per call: dropped |
+| Q-learning | Tabular agent, prices relative to the rival | Live 61.1%: dropped |
+| v7.5 | Season 1 uses the demand model from day 10 with a typical-market prior; \$5 floor while a cheap rival keeps selling | Season 1 live 89.5% (before: 78-82%), whole match 95.8% |
+| v7.4 | Low floor against a cheap rival that keeps selling | Live 93.5% |
+| v7.3 | Statistical test whether the rival reacts to our price, replaces hand-made follower rules | Live 95.3% |
+| v7.1, v7.2 | Rules for copies of ourselves and undercutting followers | Replaced by v7.3 |
+| v7.0 | The DP decides the price, hand rules only before the first fit; \$5 floor in poor markets; estimate of the rival's seats left | Live 94.7% |
+| v6.9 | DP plans for the days after the rival sells out; monopoly price no longer capped by hand | Live 96.6% (oracle from \$18) |
+| v6.8 | Clears false copier flags, cooperative offer to end price wars | Live 95.0% |
+| v6.7 | DP for monopoly days and copiers; willingness to pay bounded at \$150; prices against the spread of the rival forecast | Test bed +2.8% to +6.0%; live 93.1% |
+| v6.6 | Rival price forecast (profile + AR(1)), daily price by a nonlinear solver | Live 94.6% |
+| v6.5 | Value of a seat from dynamic programming instead of a hand formula | Test bed +10.9%; live 89.7% |
+| v6.4 | Demand (choice) model fitted to each match; no seat plan when the market cannot fill the plane | Test bed +24.4% |
+| v6.0 - v6.3 | One linear regression for the price, learned target curve, ablation study | Simulation +2% per release |
+| v1 - v5 | Hand rules: hold out for a monopoly, target curve, regimes | v1 sold 10% of its seats |
+
+## Tested and rejected (do not try again without a new reason)
+
+| Idea | Result |
+| :--- | :--- |
+| No \$18 floor at all | -6.1% on cheap-rival matches (v7.5 data), one match -26% |
+| Fixed floor \$10 or \$14 instead of \$18 | +0.05% / +0.01%: moves revenue between matches |
+| Demand model from day 1 / day 5 of season 1, no rules | Season 1 -3.4% / -0.7% |
+| No \$150 bound on the willingness to pay | Prices \$100 for 30 seasons in one match |
+| Perfect knowledge of the rival's sell-out day | Only +0.2%: a better sell-out forecast cannot help much |
+| XGBoost, LightGBM, random forest or a neural net as demand model | Predict worse than the choice model ([`analytics/ml/README.md`](analytics/ml/README.md)) |

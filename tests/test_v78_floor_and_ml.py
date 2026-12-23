@@ -1,4 +1,4 @@
-"""v7.8: $1 low floor without the follower guard; v7.8x: XGBoost forecast of the rival's sell-out."""
+"""v7.8: $1 low floor without the follower guard; v8.0x: XGBoost forecast of the rival's sell-out."""
 import importlib.util
 import os
 import sys
@@ -9,7 +9,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
 import duopoly as D  # noqa: E402
 
-EXP = os.path.join(ROOT, "analytics", "experiments")
+ML = os.path.join(ROOT, "analytics", "ml")
 
 
 def _load(path, name):
@@ -25,7 +25,7 @@ def test_v78_floor_constants():
 
 
 def test_ml_forecast_is_a_survival_curve():
-    sys.path.insert(0, EXP)
+    sys.path.insert(0, ML)
     import rival_sellout_ml as RS
     if not RS.available():                               # xgboost missing in this environment
         return
@@ -39,8 +39,8 @@ def test_ml_forecast_is_a_survival_curve():
     assert RS.still_selling(rival[:3], sales[:3], [], [], [], 10, 4) is None      # too few seasons
 
 
-def test_v78x_plays_a_season_and_falls_back():
-    m = _load(os.path.join(EXP, "duopoly_v78x.py"), "v78x_test")
+def test_v80x_plays_a_season_and_falls_back():
+    m = _load(os.path.join(ROOT, "experiments", "duopoly_v80x.py"), "v80x_test")
     info, sold = None, []
     own, riv = [], []
     for s in (1, 2):

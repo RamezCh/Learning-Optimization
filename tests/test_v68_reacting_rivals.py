@@ -1,8 +1,7 @@
 """
 Tests for v6.8: copier flag that can clear, copier price up to $80, leader pricing on the rival's reaction
-model (tested, off), cooperative offer against a rival that follows us (and its price-war evidence gate), self-play.
+model (tested, off), cooperative offer against a rival that follows us (and its price-war evidence gate).
 """
-import json
 import os
 import sys
 
@@ -11,7 +10,6 @@ import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
-sys.path.insert(0, os.path.join(ROOT, "analytics"))
 import duopoly  # noqa: E402
 
 THETA = [float(np.log(0.80)), float(np.log(57.0)), float(np.log(0.240)), 0.62]   # data/v6.7 3AbmmC (floor-war market)
@@ -96,24 +94,3 @@ def test_cooperative_seasons_must_earn_at_least_best_reply():
     assert not duopoly._coop_allowed(state)
     state["last_season_seen"] = 10                         # retry every 10th season
     assert duopoly._coop_allowed(state)
-
-
-@pytest.mark.skipif(not (os.path.exists(os.path.join(ROOT, "analytics", "demand_fits_v6.7.json"))
-                         and os.path.exists(os.path.join(ROOT, "analytics", "experiments", "duopoly_v67.py"))),
-                    reason="needs analytics/demand_fits_v6.7.json and analytics/experiments/duopoly_v67.py")
-def test_selfplay_escapes_the_floor_war():
-    """data/v6.7 3DkTAv: two copies of v6.7 sit at $18; two copies of v6.8 earn clearly more (same buyers)."""
-    import selfplay
-    fits = json.load(open(os.path.join(ROOT, "analytics", "demand_fits_v6.7.json")))
-    theta = np.array(fits["day 2/AirborneTody_rank_7.csv/3DkTAv"]["theta"])
-
-    def late_revenue(path):                               # 3 seeds x 25 seasons; seeds differ a lot in when
-        rev = []                                          # cooperation forms
-        for seed in (1, 2, 3):
-            out = selfplay.play((path, path, theta, 25, seed))
-            rev += [(r["rev_a"] + r["rev_b"]) / 2 for r in out if r["season"] > 5]
-        return np.mean(rev)
-
-    v68 = late_revenue(os.path.join(ROOT, "duopoly.py"))
-    v67 = late_revenue(os.path.join(ROOT, "analytics", "experiments", "duopoly_v67.py"))
-    assert v68 > 1.25 * v67
