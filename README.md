@@ -296,7 +296,7 @@ flowchart LR
 **Live results** (revenue / oracle, three accounts): v7.8 96.3% over 76 matches, v8.0 96.3% over 40. Strong against rivals above \$40 (98-99%), weak
 against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%).
 
-**Being tested live** (`experiments/`): v8.0x and v8.1, see [`CHANGELOG.md`](CHANGELOG.md).
+**Next live test** (`experiments/`): v8.2, which plans against rivals that follow our price; v8.0x (XGBoost) stays as the ML study, see [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
@@ -310,6 +310,7 @@ against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%
 | `analytics/testbed.py`, `oracle.py` | Replay of logged rivals with fitted buyers; the oracle |
 | `analytics/same_match.py`, `same_summary.py` | Two or more versions on the same matches and buyers, with confidence intervals |
 | `analytics/reactions.py`, `self_play.py` | Rivals that answer our price; our versions against each other |
+| `analytics/followers.py`, `rival_bots.py` | Rivals rebuilt from logs that follow our price; rivals that optimise against us |
 | `analytics/app.py` (`data_loader.py`, `simulation_engine.py`) | Streamlit app: replay a match day by day |
 | `analytics/ml/` | Machine-learning studies ([README](analytics/ml/README.md)) |
 | `analytics/out/` | Generated files (not in git, safe to delete) |
@@ -322,7 +323,7 @@ against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%
 # 1. put the CSV logs into a folder under data/, e.g. data/v8/Day 1
 python analytics/evaluate_run.py "v8/Day 1"
 # 2. test an idea on the same matches (50 seasons, 1 seed)
-python analytics/same_match.py "v8/Day 1" analytics/out/test.csv 50 1 duopoly.py experiments/duopoly_v81.py
+python analytics/same_match.py "v8/Day 1" analytics/out/test.csv 50 1 duopoly.py experiments/duopoly_v82.py
 python analytics/same_summary.py duopoly.py analytics/out/test.csv
 ```
 

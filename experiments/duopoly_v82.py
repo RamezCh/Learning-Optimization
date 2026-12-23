@@ -1,10 +1,11 @@
 """
 duopoly.py
 ----------
-Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v8.1: v8.0 + one-day-delay DP).
+Autonomous Dynamic Pricing Engine for Airline Duopoly Competition (v8.2: v8.0 + planning against rivals that follow our price).
 v8.0: days on which the rival is sold out are part of the demand fit (up to v7.8 they were left out, so a monopoly price
 that sold nothing for 45 seasons was never corrected: run 9, 4LkEXn).
-v8.1: against a rival that answers our price one day later, the DP plans with that delay (see _lag_dp_price).
+v8.2: against a rival that follows our price (first answer tomorrow, final level later), the DP plans with that answer and may
+lead the price upwards (see _fit_lag_model, _lag_dp_price, _audit_lag_season); no more dry-day discount.
 Combines Closed-Form Econometric Optimization (MLR) with Microeconomic Guardrails.
 
 Architectural Overview:
@@ -296,7 +297,7 @@ LOGIT_M_MAX: float = 150.0             # v6.7: bound on the willingness-to-pay m
 # sales at lower prices then teach the model where the buyers are.
 DRY_DAYS_ALLOWED: int = 7
 DRY_DAY_CUT: float = 1.0
-DRY_DAY_CUT_MAX: float = 6.0             # v6.9: the dry-day discount stops at $6 (thin markets: dry streaks are routine)
+DRY_DAY_CUT_MAX: float = 0.0             # v8.2: no dry-day discount (v6.9: up to $6); in thin markets dry streaks are chance, not a signal
 
 # Identified demand-slope guards (see _solve_closed_form_optimal_price)
 MAX_OWN_SLOPE_B: float = -0.006   # own-price slope B must be at most this (demand falls with price)
@@ -577,6 +578,7 @@ def _handle_end_of_season(
         if season_bend is not None:
             state.setdefault("target_c_obs", []).append(season_bend)
 
+    _audit_lag_season(prices_history, demand_history, state)
     _fit_logit_demand(state)
     if COPIER_SEASON_REVENUE and state.get("copier_days", 0) > 0:
         _copier_revenue_from_season(prices_history, demand_history, state)
@@ -1441,9 +1443,10 @@ def _dp_values(theta, rival, start_day, selling_share=None, copier=False, react=
 # tomorrow's rival price is priced in.
 # -----------------------------------------------------------------------------
 LAG_DP = True
-LAG_MIN_B, LAG_MIN_T, LAG_MIN_R2 = 0.25, 6.0, 0.05     # share of our price move the rival copies; its t value; variance that OUR price
-                                                          # explains on top of the rival's own yesterday price
+LAG_MIN_B, LAG_MIN_T, LAG_MIN_LONG_RUN = 0.15, 6.0, 0.4     # share of our move the rival copies the next day; its t value;
+                                                          # its final move per $1 of ours if we hold the new price
 LAG_LEVELS = 15
+LAG_PAUSE = 12
 
 
 def _fit_lag_model(own, riv, prev):
@@ -1457,25 +1460,44 @@ def _fit_lag_model(own, riv, prev):
         days = np.arange(len(py)); f = lambda v: np.interp(days, days[np.isfinite(v)], v[np.isfinite(v)])
         py, px = f(py), f(px)
         y, x = riv - py, own - px
-        Y, y1, x1 = y[:, 1:].ravel(), y[:, :-1].ravel(), x[:, :-1].ravel()
-        ok = np.isfinite(Y) & np.isfinite(y1) & np.isfinite(x1)
-        if ok.sum() < 150 or np.std(x1[ok]) < 1.0:
+        Y, y1, y2, x1, x2 = y[:, 2:].ravel(), y[:, 1:-1].ravel(), y[:, :-2].ravel(), x[:, 1:-1].ravel(), x[:, :-2].ravel()
+        ok = np.isfinite(Y) & np.isfinite(y1) & np.isfinite(y2) & np.isfinite(x1) & np.isfinite(x2)
+        if ok.sum() < 150 or np.std(x1[ok]) < 0.5:
             return None
-        X = np.c_[y1[ok], x1[ok]]; inv = np.linalg.inv(X.T @ X); coef = inv @ X.T @ Y[ok]; e = Y[ok] - X @ coef
-        e0 = Y[ok] - y1[ok] * ((y1[ok] @ Y[ok]) / max(1e-9, y1[ok] @ y1[ok]))          # without our price
-        tval = coef[1] / np.sqrt(max(1e-9, e.var()) * inv[1, 1])
-        sig = bool(coef[1] >= LAG_MIN_B and tval >= LAG_MIN_T and (e0.var() - e.var()) / max(1e-9, Y[ok].var()) >= LAG_MIN_R2)
+        X = np.c_[y1[ok], y2[ok], x1[ok], x2[ok]]; G = X.T @ X; inv = np.linalg.inv(G + 1e-4 * np.trace(G) / 4 * np.eye(4)); k = inv @ X.T @ Y[ok]   # tiny ridge: an exact follower makes the columns equal
+        e = Y[ok] - X @ k
+        tval = k[2] / np.sqrt(max(1e-9, e.var()) * inv[2, 2])
+        long_run = float(np.clip((k[2] + k[3]) / max(0.05, 1.0 - k[0] - k[1]), 0.0, 1.0))      # rival's final move per $1 of ours
+        sig = bool(k[2] >= LAG_MIN_B and tval >= LAG_MIN_T and long_run >= LAG_MIN_LONG_RUN)
+        coef = np.array([1.0 - k[2] / max(long_run, 1e-9), k[2]])            # one lag with the same first answer and the same end point
         return {"py": py.tolist(), "px": px.tolist(), "c": float(np.clip(coef[0], 0.0, 0.95)), "b": float(np.clip(coef[1], 0.0, 1.0)),
                 "e": np.quantile(e, [0.1, 0.3, 0.5, 0.7, 0.9]).tolist(), "lo": float(np.nanmin(riv)), "hi": float(np.nanquantile(riv, 0.95)),
-                "top": float(np.nanquantile(own, 0.98)),          # never plan with own prices above those we have charged
+                "top": 1.15 * float(np.nanquantile(own, 0.98)),          # may go 15% above prices we have charged, never further
                 "sig": sig, "use": bool(sig and prev and prev.get("sig"))}
     except Exception:
         return None
 
 
+def _audit_lag_season(prices, sold, state):
+    """After each season: does planning with the rival's delayed answer really earn more? Its last 6 seasons are compared with
+    the last 8 without it; if they earned less by more than one standard error, 12 seasons without it follow, then a new try."""
+    try:
+        revenue = float(np.dot(np.asarray(prices, dtype=float)[0, :TOTAL_SELLING_PERIODS], np.asarray(sold, dtype=float)[:TOTAL_SELLING_PERIODS]))
+        used = state.get("lag_days", 0) >= 50
+        state["lag_days"] = 0
+        state.setdefault("lag_on" if used else "lag_off", []).append(revenue)
+        on, off = state.get("lag_on", [])[-6:], state.get("lag_off", [])[-8:]
+        if used and len(on) == 6 and len(off) >= 4:
+            if np.mean(on) < np.mean(off) - np.sqrt(np.var(on) / len(on) + np.var(off) / len(off)):
+                state["lag_pause"] = state.get("last_season_seen", 1) + LAG_PAUSE
+                state["lag_on"] = []
+    except Exception:
+        pass
+
+
 def _lag_dp_price(period, seats_left, state):
     lm = state.get("lag_model")
-    if not (LAG_DP and lm and lm["use"] and state.get("logit_fitted", False)):
+    if not (LAG_DP and lm and lm["use"] and state.get("logit_fitted", False)) or state.get("last_season_seen", 1) <= state.get("lag_pause", 0):
         return None
     try:
         T, S = TOTAL_SELLING_PERIODS, DEFAULT_TOTAL_CAPACITY
@@ -1516,6 +1538,7 @@ def _lag_dp_price(period, seats_left, state):
             R = py[period] + c * (state.get("rival_last_price", py[period - 1]) - py[period - 1]) + b * (mine - px[period - 1])
         fine = np.arange(floor, max(lm["top"], floor + 10.0) + 0.01, 0.5)
         val = table(fine, np.array([np.clip(R, lo, hi)]), period, cache["V"][period + 1])[:, 0, seats_left]
+        state["lag_days"] = state.get("lag_days", 0) + 1
         return float(fine[int(np.argmax(val))])
     except Exception:
         return None

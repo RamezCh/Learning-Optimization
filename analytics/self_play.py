@@ -1,5 +1,5 @@
 """Our versions against each other (accounts do meet): both sell 80 seats, same buyers choose between them, 40 seasons.
-Usage: python analytics/self_play.py experiments/duopoly_v81.py"""
+Usage: python analytics/self_play.py experiments/duopoly_v82.py"""
 import sys, os, json, numpy as np, importlib.util
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); sys.path.insert(0, os.path.join(ROOT, "analytics")); import testbed as tb
 def load(p, i):

@@ -1,5 +1,5 @@
 """Same matches, same buyers' random draws, two or more algorithms; keeps the revenue of every season.
-Usage: python analytics/same_match.py "v7.8/Day 2" analytics/out/test.csv 50 1 duopoly.py experiments/duopoly_v81.py [--match id,id] [--react]
+Usage: python analytics/same_match.py "v7.8/Day 2" analytics/out/test.csv 50 1 duopoly.py experiments/duopoly_v82.py [--match id,id] [--react]
   <data folder> <out.csv> <seasons> <seeds> <algo.py ...>; --react: the rival answers our price (run reactions.py first)
   then: python analytics/same_summary.py duopoly.py analytics/out/test.csv"""
 import sys, os, json, zlib

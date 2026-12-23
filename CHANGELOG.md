@@ -17,7 +17,8 @@ from v7.1 on from \$1. "Test bed" = replay of logged rivals with buyers from the
 | Version | Where | Change | Result |
 | :--- | :--- | :--- | :--- |
 | **v8.0** | `duopoly.py`, DeftDalmatian | Days on which the rival is sold out are part of the demand fit. Before, a monopoly price without any sale was never corrected (4LkEXn: \$1,470 per season fell to about \$400) | Test bed on matches with rival sell-outs: +0.6% (84 matches, runs 8-9) and +0.5% (56 new matches, run 10; 8 better, 0 worse). **Live 96.3%** (run 10, 40 matches), no monopoly price stuck too high any more. v6.6 and v6.7 had rejected this, before the willingness to pay was bounded |
-| **v8.1** | `experiments/duopoly_v81.py`, AirborneTody | v8.0 + a DP that knows some rivals answer our price one day later | Live 96.3% (run 10). Replay with the logged reaction: +2.5% (36 matches), +5.9% (14 matches, run 10). **Not confirmed live**: in the 7 matches where it switched on, revenue per season did not clearly rise |
+| **v8.2** | `experiments/duopoly_v82.py`, next live test (AirborneTody, ProficientCivet) | v8.0 + planning against rivals that follow our price: first answer the next day and final level estimated from two lags of both prices; the DP may lead the price up, at most 15% above prices already charged; pauses 12 seasons if it earned less than before. No more dry-day discount | **Simulation only, not live yet.** Rebuilt followers, matches not used for tuning (53): +2.7% (+1.0 to +5.0), 26 better, 4 worse, worst -12% (mwznBo). Rivals that do not react (60 matches): +0.04% (-0.10 to +0.24). Against a Poisson + DP rival: about +5% |
+| v8.1 | history | First version of the one-day-delay DP | Live 96.3% (run 10), effect not confirmed live. Same 53 follower matches: +0.7%. Replaced by v8.2 |
 | **v8.0x** | `experiments/duopoly_v80x.py`, ProficientCivet | v8.0 + XGBoost forecast of the rival's sell-out | Live 95.2% (run 10), difference within noise; same 56 matches: +0.07% (-0.04 to +0.20) |
 | v7.8 | history | Low price floor \$1 instead of \$5, also against rivals that seem to follow us | Test bed: +1.2% on 46 cheap-rival matches, 0.0% on 80 others. Live 96.3% (76 matches) |
 | v7.8x | history | v7.8 + XGBoost sell-out forecast | Live 95.1% (126 matches), difference to v7.8 within noise; same matches: -0.04% |
@@ -27,6 +28,16 @@ from v7.1 on from \$1. "Test bed" = replay of logged rivals with buyers from the
 * DeftDalmatian v8.0 \$9.87M (96.3% of the oracle), AirborneTody v8.1 \$9.47M (96.3%), ProficientCivet v8.0x \$9.33M (95.2%).
 * Of the remaining gap, 22% is in the 8 matches between our own accounts and 27% in 20 matches with rivals that react to our price
   (FierceDuck, VersedJackdaw, ChirpyPython). The oracle keeps the rival's prices fixed, so not all of this can be won.
+
+### Where the remaining money is (23.12.2026)
+
+* **Demand model**: the choice model with a \$150 bound is right. Fitted on seasons 1-50 and scored on 51-100 of 396 matches, a nested logit, a
+  willingness to pay that moves over time and buyer segments are all worse. A curved arrival profile is only slightly better.
+* **Knowing everything is worth little** (40 matches, simulation): v8.0 97.5% of the oracle, with the true demand 97.7%, with the rival's price of
+  today known 98.2%. A prior learned from 198 markets fits new matches slightly better but did not earn more.
+* **Rivals that follow us**: about a quarter of the matches. In 101 of 143 matches with free seats, the seasons with our highest prices earned clearly
+  more than those with our lowest (4 earned less). Part of this is the rival's own movement.
+* A regression tree on lagged prices predicts the rival's next price no better than yesterday's price for most rivals; it helps for the erratic ones.
 
 ## Earlier versions
 
