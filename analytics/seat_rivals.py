@@ -4,7 +4,8 @@ its reaction, measured in its own logs:  dev_t = c dev_{t-1} + b (our price - lo
 Usage: python analytics/seat_rivals.py "v7.8/Day 2" analytics/out/seats.csv 50 duopoly.py experiments/duopoly_v82.py experiments/duopoly_v83.py [--every 2] [--offset 0] [--match id,id]
   then: python analytics/same_summary.py duopoly_v82.py analytics/out/seats.csv"""
 import sys,os,time,zlib,math; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import same_match as S,numpy as np,pandas as pd; from multiprocessing import Pool; from scipy.special import pdtr
-tb=S.tb; OWN={'AirborneTody','AirborneToday','DeftDalmatian','ProficientCivet'}; M={}; EFFECT=float(os.environ.get('EFFECT','1'))   # 1: our price moves the rival's sales as the demand model says (logs: 1 to 1.25), 0: not at all
+tb=S.tb; OWN={'AirborneTody','AirborneToday','DeftDalmatian','ProficientCivet'}; M={}; ORDER=int(os.environ.get('ORDER','0'))   # 1: the rival's logged seasons in their real order, each once (needed when a version learns its price pattern)
+EFFECT=float(os.environ.get('EFFECT','1'))   # 1: our price moves the rival's sales as the demand model says (logs: 1 to 1.25), 0: not at all
 def both(th,p,r,tau):                      # expected sales per day of us and the rival; r = None: sold out
     n=math.exp(th[0]+th[3]*tau); m=math.exp(th[1]); b=math.exp(th[2]); f=lambda x:math.exp(max(-50.,min(50.,b*(m-x)))); a=f(p) if p<120 else 0.; c=f(r) if r is not None else 0.; d=1+a+c
     return n*a/d,n*c/d
@@ -27,7 +28,7 @@ def build(g,th):
 def job(a):
     path,k,n,seed=a; W=M[k]; mod=S._orig(path); mod.poisson=S._FastCdf; info=None; out=[]; tmax=0.; tot=0.; th=W['th']
     for s in range(1,n+1):
-        rng=np.random.default_rng(seed*100003+s*7919+zlib.crc32(k.encode())%9973); d1,d2=rng.random(100),rng.random(100); i=rng.integers(len(W['R'])); RL,PL,CL=W['R'][i],W['P'][i],W['cs'][i]; own,riv,q1=[],[],[]; l1=l2=80; dev=0.; day=101
+        rng=np.random.default_rng(seed*100003+s*7919+zlib.crc32(k.encode())%9973); d1,d2=rng.random(100),rng.random(100); i=rng.integers(len(W['R'])) if not ORDER else (s-1)%len(W['R']); RL,PL,CL=W['R'][i],W['P'][i],W['cs'][i]; own,riv,q1=[],[],[]; l1=l2=80; dev=0.; day=101
         for t in range(1,101):
             r=float(RL[t-1])
             if t>1:
