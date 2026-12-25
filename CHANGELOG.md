@@ -18,10 +18,18 @@ from v7.1 on from \$1. "Test bed" = replay of logged rivals with buyers from the
 | :--- | :--- | :--- | :--- |
 | **v8.0** | `duopoly.py`, DeftDalmatian | Days on which the rival is sold out are part of the demand fit. Before, a monopoly price without any sale was never corrected (4LkEXn: \$1,470 per season fell to about \$400) | Test bed on matches with rival sell-outs: +0.6% (84 matches, runs 8-9) and +0.5% (56 new matches, run 10; 8 better, 0 worse). **Live 96.3%** (run 10, 40 matches), no monopoly price stuck too high any more. v6.6 and v6.7 had rejected this, before the willingness to pay was bounded |
 | **v8.2** | `experiments/duopoly_v82.py`, next live test (AirborneTody, ProficientCivet) | v8.0 + planning against rivals that follow our price: first answer the next day and final level estimated from two lags of both prices; the DP may lead the price up, at most 15% above prices already charged; pauses 12 seasons if it earned less than before. No more dry-day discount | **Simulation only, not live yet.** Rebuilt followers, matches not used for tuning (53): +2.7% (+1.0 to +5.0), 26 better, 4 worse, worst -12% (mwznBo). Rivals that do not react (60 matches): +0.04% (-0.10 to +0.24). Against a Poisson + DP rival: about +5% |
+| **v8.3** | `experiments/duopoly_v83.py`, next live test | v8.2 + dynamic programme over our seats and the rival's estimated seats: ask more early, the rival sells out sooner, then we are alone. Used from season 3, only if the rival's limited seats are worth at least 3% of our revenue, not against copiers and followers; pauses 12 seasons if it earned less than before. A faster version of v7.6 (0.9 s max per call instead of 3.9 s) that needs no sell-outs first | **Simulation only, not live yet.** `seat_rivals.py`, run 10, not used for tuning (98 matches, 60 seasons): +2.1% (+0.7 to +3.9), 15 better, 7 worse, worst -9%; +34% against HospitableBeaver (\$1), +1.3% without it. If our price did not move the rival's sell-out: -2.7% (6 matches) |
 | v8.1 | history | First version of the one-day-delay DP | Live 96.3% (run 10), effect not confirmed live. Same 53 follower matches: +0.7%. Replaced by v8.2 |
 | **v8.0x** | `experiments/duopoly_v80x.py`, ProficientCivet | v8.0 + XGBoost forecast of the rival's sell-out | Live 95.2% (run 10), difference within noise; same 56 matches: +0.07% (-0.04 to +0.20) |
 | v7.8 | history | Low price floor \$1 instead of \$5, also against rivals that seem to follow us | Test bed: +1.2% on 46 cheap-rival matches, 0.0% on 80 others. Live 96.3% (76 matches) |
 | v7.8x | history | v7.8 + XGBoost sell-out forecast | Live 95.1% (126 matches), difference to v7.8 within noise; same matches: -0.04% |
+
+### Does our price move the rival's sell-out? (25.12.2026, `analytics/sellout_response.py`)
+
+* v7.6 was dropped because the rival's sell-out day did not seem to move with our price. That test was too simple: it did not hold the rival's own prices
+  fixed. With them, in 186 matches of runs 5-10, the effect is as strong as the demand model says (factor 1.0 to 1.25; 0 = no effect), in every run.
+  Placebo with our prices from other seasons: factor 0.
+* The rival's sales are 0.92 of what our demand model says (sd 0.06), so its seats can be estimated without waiting for a sell-out.
 
 ### Run 10 (23.12.2026, `data/v8/Day 1`, 40 matches per account)
 
