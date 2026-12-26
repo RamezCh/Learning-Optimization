@@ -3,7 +3,7 @@ error, only matches with a clear answer (long-run slope 0.3-1.15). Buyers from t
 Usage: python analytics/followers.py "v8/Day 1,16_12_2026" analytics/out/followers.csv 60 duopoly.py experiments/duopoly_v82.py
   then: python analytics/same_summary.py duopoly.py analytics/out/followers.csv"""
 import sys,os,time,json,zlib; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import same_match as S,numpy as np,pandas as pd; from multiprocessing import Pool
-tb=S.tb; M={}
+tb=S.tb; M={}; MIN_B=float(os.environ.get('MIN_B','.12'))   # share of our move the rival copies the next day; .04 includes slow followers
 OWN={'AirborneTody','DeftDalmatian','ProficientCivet'}
 def build(v,k,g):
     P,R,C=[g[x].values.reshape(-1,100) for x in ('price','price_competitor','cap')];P=P.astype(float);R=np.where(C,R,np.nan).astype(float);P=np.where(P<120,P,np.nan)
@@ -13,7 +13,7 @@ def build(v,k,g):
     A=np.stack([x[ok] for x in X],1);y=Y[ok];b=np.linalg.lstsq(A,y,rcond=None)[0];e=np.full(Y.shape,0.);e[ok]=y-A@b
     se=np.sqrt(e[ok].var()*np.linalg.pinv(A.T@A)[0,0]);d=1-b[2]-b[3]
     lr=(b[0]+b[1])/max(d,.02)
-    if not(b[0]>.12 and b[0]/se>8 and .3<lr<1.15 and d>.02): return None
+    if not(b[0]>MIN_B and b[0]/se>8 and .3<lr<1.15 and d>.02): return None
     return dict(b=b,e=e,R=R[s0:],C=C[s0:],lr=lr,lo=np.nanmin(R),hi=np.nanquantile(R,.99),rival=g.competitor_id.iloc[0])
 def job(a):
     path,v,k,th,n,seed=a; E=M[(v,k)]; mod=S._orig(path); mod.poisson=S._FastCdf; info=None; out=[]; b=E['b']
