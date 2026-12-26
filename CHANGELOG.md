@@ -37,6 +37,17 @@ from v7.1 on from \$1. "Test bed" = replay of logged rivals with buyers from the
   (12% the next day, over 80% in the end) did not pass the test, and with a steady price the last 10 seasons showed no reaction. Fixed in v8.5.
 * Most money is lost in price wars in thin markets: $17-22 with 25-66 seats unsold (FierceDuck, CautiousWaxbill, SuperGoshawk, VersedJackdaw).
 
+### External code review of v8.5 (26.12.2026): checked, no change to the upload
+
+Each suggestion was tested in simulation against v8.5 on the same matches and buyers. Nothing gave a reliable gain, so v8.5 stays.
+
+- **Bug fixes together** (flat price, price grid, plan recalculated after a refit, skip the seat plan when the rival cannot sell out): followers of run 11 +0.5% (-0.3 to +1.8, 42 matches, mostly one match), run 10 +0.3% (0.0 to +0.7, 39), run of 16.12. -0.3% (-0.8 to +0.1, 18), other rivals of run 11 0.0% (-0.3 to +0.4, 37). Only the recalculation changes results at all.
+- **Flat price makes us forget a follower:** real, but 11 of 5,046 season checks in the logs of run 11.
+- **Price grid cut in `_seat_dp_values`:** real, but only where almost nobody buys (cents per season).
+- **Let the plan assume that the rival follows above the prices seen so far:** -0.5% (-3.0 to +1.6), worst match -35%. Rejected. (Simulated rivals stay within their logged prices, so this test is strict.)
+- **Cooperation offers at any flat price, below $18 too:** no difference to the bug fixes alone. Rejected.
+- **Not tested:** the comparison baseline in the two season audits.
+
 ### Does our price move the rival's sell-out? (25.12.2026, `analytics/sellout_response.py`)
 
 * v7.6 was dropped because the rival's sell-out day did not seem to move with our price. That test was too simple: it did not hold the rival's own prices
