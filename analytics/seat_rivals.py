@@ -19,12 +19,12 @@ def build(g,th):
     if n[0]<20: return None
     d=np.arange(100); pr=np.nanmedian(Q,0); ok=n>=5; pr=np.interp(d,d[ok],pr[ok]); PX=np.where(P<120,P,np.nan); po=np.nanmedian(np.where(C,PX,np.nan),0); ok=np.isfinite(po); po=np.interp(d,d[ok],po[ok])
     th=np.array(th); th[1]=min(th[1],math.log(150)); rho=rho_fit(th,P,R,C); lam=np.where(C,rho*tb.rival_rate(th,R,np.where(P<120,P,1000.),d/99.),0); cs=np.cumsum(lam,1); pc=np.nanmedian(np.where(C,cs,np.nan),0); pc=np.interp(d,d[n>=5],pc[n>=5])
-    y=Q-pr; x=np.where(P<120,P-po,0.); z=cs-pc; s=slice(3,None); Y=y[s,1:]; X=np.stack([y[s,:-1],x[s,:-1],z[s,:-1]],-1); k=np.isfinite(Y)&np.isfinite(X).all(-1); A,B=X[k],Y[k]; G=np.linalg.inv(A.T@A+1e-3*len(A)*np.eye(3)); w=G@A.T@B; se=np.sqrt(np.mean((B-A@w)**2)*np.diag(G))
+    y=Q-pr; top=1.2*math.exp(th[1]); x=np.where(P<120,np.minimum(P,top)-np.minimum(po,top),0.); z=cs-pc; s=slice(3,None); Y=y[s,1:]; X=np.stack([y[s,:-1],x[s,:-1],z[s,:-1]],-1); k=np.isfinite(Y)&np.isfinite(X).all(-1); A,B=X[k],Y[k]; G=np.linalg.inv(A.T@A+1e-3*len(A)*np.eye(3)); w=G@A.T@B; se=np.sqrt(np.mean((B-A@w)**2)*np.diag(G))
     c=float(np.clip(w[0],0,.95)); b=float(np.clip(w[1],0,1)) if w[1]>5*se[1] else 0.; e=float(np.clip(w[2],-1,2)) if abs(w[2])>5*se[2] else 0.; b=min(b,1-c)      # long run at most 1:1
     F=np.where(C,R,np.nan); 
     for s_ in range(len(F)):               # days after the logged sell-out: the usual price of that day, kept at the season's own level
         k=np.isfinite(F[s_]); F[s_]=np.where(k,F[s_],pr+(np.median((F[s_]-pr)[k]) if k.any() else 0))
-    return dict(P=np.where(P<120,P,po),R=np.maximum(F,.5),cs=cs,th=th.tolist(),rho=rho,b=b,c=c,e=e,lo=float(np.nanmin(Q)),hi=float(np.nanquantile(Q,.995)),rival=g.competitor_id.iloc[0],so=float((~C).any(1).mean()))
+    return dict(top=top,P=np.minimum(np.where(P<120,P,po),top),R=np.maximum(F,.5),cs=cs,th=th.tolist(),rho=rho,b=b,c=c,e=e,lo=float(np.nanmin(Q)),hi=float(np.nanquantile(Q,.995)),rival=g.competitor_id.iloc[0],so=float((~C).any(1).mean()))
 def job(a):
     path,k,n,seed=a; W=M[k]; mod=S._orig(path); mod.poisson=S._FastCdf; info=None; out=[]; tmax=0.; tot=0.; th=W['th']
     for s in range(1,n+1):
@@ -32,7 +32,7 @@ def job(a):
         for t in range(1,101):
             r=float(RL[t-1])
             if t>1:
-                dev=W['c']*dev+(W['b']*(own[-1]-PL[t-2]) if own[-1]<120 else 0.)+W['e']*((80-l2)-CL[t-2]); r=float(np.clip(r+dev,min(W['lo'],r),max(W['hi'],r)))*1.; dev=r-float(RL[t-1])
+                dev=W['c']*dev+(W['b']*(min(own[-1],W['top'])-PL[t-2]) if own[-1]<120 else 0.)+W['e']*((80-l2)-CL[t-2]); r=float(np.clip(r+dev,min(W['lo'],r),max(W['hi'],r)))*1.; dev=r-float(RL[t-1])
             t0=time.perf_counter(); pr,info=mod.p(s,t,np.array([own,riv]) if t>1 else None,np.array(q1) if t>1 else None,l2>0,info); dt=time.perf_counter()-t0; tmax=max(tmax,dt); tot+=dt; pr=float(pr)
             u,v=both(th,pr,r if l2>0 else None,(t-1)/99.)
             if EFFECT<1 and l2>0: v=both(th,PL[t-1]+EFFECT*(min(pr,120.)-PL[t-1]),r,(t-1)/99.)[1]
