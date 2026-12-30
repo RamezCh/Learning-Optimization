@@ -1,7 +1,7 @@
-"""v8.6: the bugs found in the review of v8.5 stay fixed (experiments/duopoly_v86.py)."""
+"""v8.6: the bugs found in the review of v8.5 stay fixed."""
 import importlib.util, os
 import numpy as np
-S = importlib.util.spec_from_file_location("duopoly_v86", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "duopoly_v86.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
+S = importlib.util.spec_from_file_location("duopoly", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "duopoly.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
 TH = [float(v) for v in (np.log(0.8), np.log(45.0), np.log(0.2), 0.6)]
 
 

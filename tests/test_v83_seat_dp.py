@@ -1,8 +1,8 @@
-"""v8.3: planning with the rival's seats (experiments/duopoly_v83.py)."""
+"""v8.3: planning with the rival's seats."""
 import importlib.util, os, sys, time, unittest
 import numpy as np
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-spec = importlib.util.spec_from_file_location("duopoly_v83", os.path.join(ROOT, "experiments", "duopoly_v83.py")); D = importlib.util.module_from_spec(spec); spec.loader.exec_module(D)
+spec = importlib.util.spec_from_file_location("duopoly", os.path.join(ROOT, "duopoly.py")); D = importlib.util.module_from_spec(spec); spec.loader.exec_module(D)
 TH = np.array([np.log(1.8), np.log(45.0), np.log(0.2), 0.6]); GRID = np.arange(18.0, 100.01, 2.5)
 
 

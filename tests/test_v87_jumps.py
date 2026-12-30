@@ -1,7 +1,7 @@
-"""v8.7: a follower that jumps to $150 or $5 on some days is recognised, an independent rival that jumps is not (experiments/duopoly_v87.py)."""
+"""v8.7: a follower that jumps to $150 or $5 on some days is recognised, an independent rival that jumps is not."""
 import importlib.util, os
 import numpy as np
-S = importlib.util.spec_from_file_location("duopoly_v87", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "duopoly_v87.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
+S = importlib.util.spec_from_file_location("duopoly", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "duopoly.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
 
 
 def _play(b, seed, jumps=0.2, seasons=12):

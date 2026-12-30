@@ -1,6 +1,6 @@
 """Rivals that follow our price, rebuilt from their logs: r_t = b1 p_{t-1} + b2 p_{t-2} + c1 r_{t-1} + c2 r_{t-2} + day trend + a logged
 error, only matches with a clear answer (long-run slope 0.3-1.15). Buyers from the fitted demand. The rivals are linear, so gains are optimistic.
-Usage: python analytics/followers.py "v8/Day 1,16_12_2026" analytics/out/followers.csv 60 duopoly.py experiments/duopoly_v82.py
+Usage: python analytics/followers.py "v8/Day 1,16_12_2026" analytics/out/followers.csv 60 duopoly.py experiments/duopoly_v87.py
   then: python analytics/same_summary.py duopoly.py analytics/out/followers.csv"""
 import sys,os,time,json,zlib; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import same_match as S,numpy as np,pandas as pd; from multiprocessing import Pool
 tb=S.tb; M={}; JUMPS=int(os.environ.get('JUMPS','0'))   # 1: days on which the rival jumps far off its own rule ($150, $5) are found and replayed, seasons in real order

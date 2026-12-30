@@ -256,7 +256,7 @@ After every competition run, a comprehensive CSV report is generated containing 
 
 ---
 
-## 4. How `duopoly.py` Sets the Price (v8.0)
+## 4. How `duopoly.py` Sets the Price (v9.0)
 
 Three steps, repeated in every match. What each version added: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -293,10 +293,18 @@ flowchart LR
 | Price war with a rival that follows us | Offer a higher price; go back to normal pricing if undercut |
 | We are sold out | \$130, nothing left to sell |
 
-**Live results** (revenue / oracle, three accounts): v7.8 96.3% over 76 matches, v8.0 96.3% over 40. Strong against rivals above \$40 (98-99%), weak
-against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%).
+**Plans against special rivals** (v8.2 to v9.0)
 
-**Next live test** (`experiments/`): v8.2, which plans against rivals that follow our price; v8.0x (XGBoost) stays as the ML study, see [`CHANGELOG.md`](CHANGELOG.md).
+| Plan | When it is used |
+| :--- | :--- |
+| **Follower plan** | The rival copies part of our price: we go up so that it follows, never above 1.3 times what buyers pay |
+| **Seat plan** | The rival can sell out: we stay more expensive until its seats are gone and then sell alone |
+| **Test seasons** | Both airlines are cheap, so sales do not show how much buyers would pay: a few seasons with higher prices find out |
+
+After each season the first two plans are compared with normal seasons and pause if they earned less.
+
+**Live results** (revenue / oracle, matches against our own accounts left out): v8.0 96.3% over 40 matches, v8.6 96.8% over 48, v8.7 95.5% over 78,
+v8.9 93.7% over 38. The runs had different markets, so these numbers do not rank the versions. v9.0 is not live yet. All results: [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
@@ -304,13 +312,14 @@ against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%
 
 | Path | What is there |
 | :--- | :--- |
-| `duopoly.py` | Current algorithm (v8.0), one file as the platform requires |
-| `experiments/` | Versions in a live test; the winner replaces `duopoly.py` |
+| `duopoly.py` | Current algorithm (v9.0), one file as the platform requires |
+| `experiments/` | `duopoly_v87.py`: live for comparison. `duopoly_v80x.py`, `duopoly_v84.py`: XGBoost studies (sell-out, next price) |
 | `analytics/evaluate_run.py` | Downloaded logs -> % of oracle per account and situation |
 | `analytics/testbed.py`, `oracle.py` | Replay of logged rivals with fitted buyers; the oracle |
 | `analytics/same_match.py`, `same_summary.py` | Two or more versions on the same matches and buyers, with confidence intervals |
 | `analytics/reactions.py`, `self_play.py` | Rivals that answer our price; our versions against each other |
-| `analytics/followers.py`, `rival_bots.py` | Rivals rebuilt from logs that follow our price; rivals that optimise against us |
+| `analytics/followers.py`, `seat_rivals.py`, `rival_bots.py` | Rivals rebuilt from logs: they follow our price, they have 80 seats; rivals that optimise against us |
+| `analytics/rule_study/` | `rules.py`: switch rules of the algorithm on and off; `constant_price.py`: where a constant price beats us; `summary.py`: table (Linux and gcc) |
 | `analytics/app.py` (`data_loader.py`, `simulation_engine.py`) | Streamlit app: replay a match day by day |
 | `analytics/ml/` | Machine-learning studies ([README](analytics/ml/README.md)) |
 | `analytics/out/` | Generated files (not in git, safe to delete) |
@@ -323,7 +332,7 @@ against rivals below \$15 (81-87%) and with fewer than one buyer per day (80-88%
 # 1. put the CSV logs into a folder under data/, e.g. data/v8/Day 1
 python analytics/evaluate_run.py "v8/Day 1"
 # 2. test an idea on the same matches (50 seasons, 1 seed)
-python analytics/same_match.py "v8/Day 1" analytics/out/test.csv 50 1 duopoly.py experiments/duopoly_v82.py
+python analytics/same_match.py "v8/Day 1" analytics/out/test.csv 50 1 duopoly.py experiments/duopoly_v87.py
 python analytics/same_summary.py duopoly.py analytics/out/test.csv
 ```
 

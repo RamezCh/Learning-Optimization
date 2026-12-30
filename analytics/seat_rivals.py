@@ -1,8 +1,8 @@
 """Rivals with real seats: the rival starts every season with 80 seats, its buyers come from the same demand model as ours, and it sells out when they
 are gone (testbed.py replays the logged sell-out days instead, so our price can never change them). Its price is the logged path of a random season plus
 its reaction, measured in its own logs:  dev_t = c dev_{t-1} + b (our price - logged)_{t-1} + e (its sales so far - logged season's)_{t-1}.
-Usage: python analytics/seat_rivals.py "v7.8/Day 2" analytics/out/seats.csv 50 duopoly.py experiments/duopoly_v82.py experiments/duopoly_v83.py [--every 2] [--offset 0] [--match id,id]
-  then: python analytics/same_summary.py duopoly_v82.py analytics/out/seats.csv"""
+Usage: python analytics/seat_rivals.py "v7.8/Day 2" analytics/out/seats.csv 50 duopoly.py experiments/duopoly_v87.py [--every 2] [--offset 0] [--match id,id]
+  then: python analytics/same_summary.py duopoly.py analytics/out/seats.csv"""
 import sys,os,time,zlib,math; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import same_match as S,numpy as np,pandas as pd; from multiprocessing import Pool; from scipy.special import pdtr
 tb=S.tb; OWN={'AirborneTody','AirborneToday','DeftDalmatian','ProficientCivet'}; M={}; ORDER=int(os.environ.get('ORDER','0'))   # 1: the rival's logged seasons in their real order, each once (needed when a version learns its price pattern)
 EFFECT=float(os.environ.get('EFFECT','1'))   # 1: our price moves the rival's sales as the demand model says (logs: 1 to 1.25), 0: not at all

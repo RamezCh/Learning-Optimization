@@ -1,6 +1,6 @@
 """Our versions against rivals that think, in 8 invented markets: best = Poisson demand + DP, assumes we repeat yesterday's price;
 under = just below our price of yesterday, between a floor and a ceiling; or any algorithm file. Both sides have 80 seats.
-Usage: python analytics/rival_bots.py analytics/out/bots.csv 60 best,under,duopoly.py duopoly.py experiments/duopoly_v82.py"""
+Usage: python analytics/rival_bots.py analytics/out/bots.csv 60 best,under,duopoly.py duopoly.py experiments/duopoly_v87.py"""
 import sys,os,time,json,zlib; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import same_match as S,numpy as np,pandas as pd; from multiprocessing import Pool
 tb=S.tb; G=np.arange(3.,100.,.5)
 class Best:      # Poisson-model rival: knows demand, plans seats with a DP, assumes we repeat yesterday's price

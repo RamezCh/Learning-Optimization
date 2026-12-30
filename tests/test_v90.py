@@ -1,7 +1,7 @@
-"""v9.0 (as v8.8): test seasons find the highest price that buyers would pay (experiments/duopoly_v90.py)."""
+"""v9.0 (as v8.8): test seasons find the highest price that buyers would pay."""
 import importlib.util, os
 import numpy as np
-S = importlib.util.spec_from_file_location("duopoly_v90", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "duopoly_v90.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
+S = importlib.util.spec_from_file_location("duopoly", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "duopoly.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
 TRUE = np.array([0.0, np.log(75.0), np.log(0.25), 0.7])                  # buyers pay up to about $75, the rival sells at about $25
 
 

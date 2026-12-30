@@ -1,7 +1,7 @@
-"""v8.5: slow followers are recognised, others are not, and a known follower is not forgotten (experiments/duopoly_v85.py)."""
+"""v8.5: slow followers are recognised, others are not, and a known follower is not forgotten."""
 import importlib.util, os
 import numpy as np
-S = importlib.util.spec_from_file_location("duopoly_v85", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments", "duopoly_v85.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
+S = importlib.util.spec_from_file_location("duopoly", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "duopoly.py")); D = importlib.util.module_from_spec(S); S.loader.exec_module(D)
 
 
 def _play(b, c, seasons=12, seed=0, noise=1.5):

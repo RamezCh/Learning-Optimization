@@ -79,9 +79,7 @@ def test_dry_day_cut_max_constant_exists():
 
 
 def test_dry_day_cut_max_value():
-    assert duopoly.DRY_DAY_CUT_MAX == pytest.approx(6.0), (
-        f"Expected DRY_DAY_CUT_MAX=6.0, got {duopoly.DRY_DAY_CUT_MAX}"
-    )
+    assert duopoly.DRY_DAY_CUT_MAX == pytest.approx(0.0)      # off since v8.2: in thin markets dry days are chance, not a signal
 
 
 def test_dry_day_cut_rate():

@@ -2,7 +2,7 @@
 Usage: python analytics/rule_study/rules.py out.csv SEASONS EVERY OFFSET base,TRUE_MARKET,coop_off,...   (rule@other_file.py uses another version)
 Env RUNS: comma list of data folders; env KEYS: file with match keys. Then: python analytics/rule_study/summary.py base out.csv"""
 import sys,os,time; H=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[H,os.path.join(H,'..')]; import seat_rivals as Q,fast,numpy as np,pandas as pd; from multiprocessing import Pool
-BASE=os.path.join(H,'..','..','experiments','duopoly_v90.py')
+BASE=os.path.join(H,'..','..','duopoly.py')
 def S(**k): return lambda D,W:[setattr(D,a,b) for a,b in k.items()]
 def true(D,W):
     def f(st): st['logit_theta']=[float(x) for x in W['th']]; st['logit_fitted']=True
